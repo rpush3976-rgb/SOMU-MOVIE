@@ -1,0 +1,25 @@
+# Render Blueprint — SOMU MOVIE BOX (web app + Telegram bot in one Python process)
+#
+# IMPORTANT: MovieBox blocks US/EU/HK regions ("Service not available in current region").
+# Singapore (and India) work, so region MUST stay "singapore".
+#
+# Deploy: https://dashboard.render.com/blueprints -> New Blueprint Instance -> pick this repo
+#   -> set TELEGRAM_BOT_TOKEN when prompted -> Apply.
+services:
+  - type: web
+    name: somu-movie-box
+    runtime: python
+    plan: free
+    region: singapore
+    branch: master
+    buildCommand: pip install -r requirements.txt
+    startCommand: python py/app.py
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.3"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SOMU_KEEPALIVE
+        value: "1"

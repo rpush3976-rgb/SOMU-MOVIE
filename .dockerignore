@@ -1,0 +1,9 @@
+.git
+node_modules
+*.zip
+*.log
+telegram-token.txt
+proxy.txt
+__pycache__
+*.pyc
+test

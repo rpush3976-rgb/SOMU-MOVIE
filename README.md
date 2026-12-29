@@ -24,6 +24,65 @@ PORT=9000 node test/server.js
 
 Then open **http://127.0.0.1:8090** in the browser. The harness binds to `127.0.0.1` only.
 
+Python edition (standard library only — no pip packages, no Node needed):
+
+```bash
+python3 py/server.py            # web app + API on http://127.0.0.1:8090
+python3 py/bot.py               # Telegram bot only (needs TELEGRAM_BOT_TOKEN)
+python3 py/app.py               # web app + Telegram bot together (single process)
+```
+
+## Hosting online for free (region matters!)
+
+MovieBox geo-blocks its API/CDN by IP region. Requests from US / EU / Hong Kong datacenter IPs get
+`403 {"code":403,"reason":"FORBIDDEN","message":"Service not available in current region"}` — that is
+why Vercel's default region (`iad1`, Washington DC) fails. Requests from **India and Singapore** work,
+including datacenter IPs. Always pick a host/region in India or Singapore.
+
+### Option A — Render (free, Python, Singapore) — recommended for the bot
+
+`render.yaml` is a ready Blueprint that runs the web app **and** the Telegram bot in one Python
+service (`python py/app.py`), region **singapore**, plan **free**, no card needed.
+
+1. Push this repo to GitHub (public).
+2. Open <https://dashboard.render.com/blueprints> → **New Blueprint Instance** → pick the repo.
+3. When prompted, set **`TELEGRAM_BOT_TOKEN`** to your BotFather token → **Apply**.
+4. Render builds (`pip install -r requirements.txt`, nothing to install) and starts
+   `python py/app.py`. Your app is live at `https://<service>.onrender.com` and the bot starts
+   polling automatically (it uses the Render URL for Web App / stream buttons).
+
+Free-plan notes: the service sleeps after 15 minutes without inbound traffic, and one always-on
+service fits inside the 750 free instance-hours/month. `py/app.py` automatically sends a keep-alive
+request to itself every 10 minutes when `RENDER_EXTERNAL_URL` is present (Render sets it), so it does
+not fall asleep. Free outbound bandwidth is 5 GB/month — heavy 1080p watching can use it up.
+
+### Option B — any Mumbai / Singapore VPS or container host
+
+Works on Railway, Koyeb, Fly.io (Mumbai `bom`), DigitalOcean Bangalore, Oracle Cloud Always Free
+(Mumbai), Hostinger VPS India, or any Docker host:
+
+```bash
+docker build -t somu-movie-box .
+docker run -d -p 8090:8090 -e TELEGRAM_BOT_TOKEN=123:abc --name somu somu-movie-box
+# or without Docker:
+TELEGRAM_BOT_TOKEN=123:abc PORT=10000 python3 py/app.py
+```
+
+Put HTTPS in front (Caddy / Nginx / the host's proxy). The bot's Web App buttons use `PUBLIC_URL`
+(set it explicitly if the platform does not provide one).
+
+Environment variables (Python / Docker):
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` / `HOST` | Listen port / bind address (`0.0.0.0` automatically when `PORT` is set) |
+| `TELEGRAM_BOT_TOKEN` | Enables the Telegram bot. Also read from `telegram-token.txt` or `/tmp/opencode/tg_token.txt` |
+| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel) |
+| `RENDER_EXTERNAL_URL` | Set by Render; enables the 10-minute self keep-alive ping |
+| `TELEGRAM_WEBHOOK=1` | Do not start long polling; use `POST /api/telegram` as webhook instead |
+| `SOMU_DISABLE_BOT=1` | Run only the web server |
+| `MOVIEBOX_PROXY` | Optional HTTP CONNECT proxy for upstream calls |
+
 ## Deploy to Vercel
 
 This project is a standard Vercel app (Node serverless functions + static files):
@@ -53,9 +112,11 @@ Environment variables (Vercel → Settings → Environment Variables, optional):
 | `MOVIEBOX_ALLOW_ANY_STREAM_HOST` | unset | `1` disables the video/subtitle CDN host allow-list |
 | `MOVIEBOX_PROXY` | unset | Outbound HTTP/SOCKS proxy if the hosting IP is blocked upstream |
 
-> If the API starts returning `visitor-login HTTP 403`, the deployment's IP is blocked by the
-> upstream API. Set `MOVIEBOX_PROXY` (or create a `proxy.txt` in the project root containing one
-> proxy URL) to route requests through a proxy.
+> If the API starts returning `visitor-login HTTP 403` ("Service not available in current region"),
+> the deployment's region is blocked upstream. Add `"regions": ["bom1"]` (Mumbai — Hobby allows one
+> region) to `vercel.json`, or set `MOVIEBOX_PROXY`. Function duration is capped (5 min on Hobby),
+> so very long playback is better on a long-running host such as Render/VPS. Vercel's serverless
+> functions also cannot long-poll the Telegram bot; host the bot with `py/app.py` on Render instead.
 
 ## Features
 
@@ -130,6 +191,14 @@ moviebox-web/
 │   ├── api.js             API routes + image/stream/subtitle proxies
 │   ├── mbox.js            MovieBox client: signing, auth, web play
 │   └── transport.js       HTTP(S) client + optional proxy tunnel
+├── py/                    Python edition (stdlib only)
+│   ├── app.py             Web server + Telegram bot in one process (Render entry)
+│   ├── server.py          HTTP server + all /api/* routes
+│   ├── bot.py             Telegram bot (long polling / webhook handler)
+│   └── mbox.py            MovieBox client (signing, auth, web play)
+├── render.yaml            Render Blueprint (free, Singapore, Python)
+├── Dockerfile             Container image for any VPS/container host
+├── Procfile               web/worker process definitions
 ├── API_SPEC.md            Extracted API protocol reference
 ├── README.md              This file
 ├── test/
@@ -196,6 +265,18 @@ Menu: Search · Trending · Movies / TV Shows / Anime / Kids · Categories · Wa
 **Watch Online (Web App)**. Title cards show poster, rating/year/genre/description,
 `▶️ Watch Online`, `📥 Download / Quality` (480p/720p/1080p stream links) and `🎬 Preview`.
 
+The Python edition has the same bot in `py/bot.py`, but it calls MovieBox directly (no local HTTP
+round-trip) and can run inside the same process as the web server:
+
+```bash
+TELEGRAM_BOT_TOKEN=123:abc python3 py/app.py     # web app + bot (Render start command)
+```
+
+Webhook mode (optional, for hosts without background workers): send Telegram updates to
+`POST /api/telegram`. When `TELEGRAM_BOT_TOKEN` is set the handler requires the
+`X-Telegram-Bot-Api-Secret-Token` header to equal `sha256("somu-webhook:" + token).hexdigest()[:40]`
+(`py/bot.py:webhook_secret`) — call `setWebhook` with that `secret_token`.
+
 ## Routes in the SPA
 
 | Hash route | Page |
@@ -242,6 +323,10 @@ Menu: Search · Trending · Movies / TV Shows / Anime / Kids · Categories · Wa
   `Content-Range: bytes 0-1023/1499268646`; `HEAD` works; disallowed hosts are rejected.
 - Subtitle proxy: `/api/captions` returned English caption for Breaking Bad; `/api/subtitle`
   returned `WEBVTT`.
+- Python edition: `py/server.py` returns the same `/api/*` responses (home, search, detail, season,
+  play, image, Range `206` stream); all jsdom suites pass against it, and `py/bot.py` passed an
+  end-to-end test against a fake Telegram API (menu, search, photo card, quality links, preview
+  upload, categories/trending, watchlist, webhook secret check).
 - Frontend: ran the SPA against the live server in jsdom covering home rendering, tab switching,
   ranking chips, suggestions, search + pagination, detail (series + movie), season switching,
   watch page (qualities, caption track, quality switch, refresh stream), and back navigation —

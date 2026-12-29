@@ -4,3 +4,6 @@ node_modules/
 proxy.txt
 .DS_Store
 telegram-token.txt
+__pycache__/
+*.pyc
+.python-version
