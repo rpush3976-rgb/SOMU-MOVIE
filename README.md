@@ -39,6 +39,12 @@ MovieBox geo-blocks its API/CDN by IP region. Requests from US / EU / Hong Kong 
 why Vercel's default region (`iad1`, Washington DC) fails. Requests from **India and Singapore** work,
 including datacenter IPs. Always pick a host/region in India or Singapore.
 
+### Option C — Vercel Mumbai (Node edition) + webhook bot — fastest, no card
+
+`vercel.json` already sets `"regions": ["bom1"]` (Mumbai) and `maxDuration: 300`. Deploy with
+`npx vercel login` + `npx vercel --prod --yes`, set `TELEGRAM_BOT_TOKEN`, then run
+`./set-webhook.sh https://<project>.vercel.app`. Details in [Deploy to Vercel](#deploy-to-vercel).
+
 ### Option A — Render (free, Python, Singapore) — recommended for the bot
 
 `render.yaml` is a ready Blueprint that runs the web app **and** the Telegram bot in one Python
@@ -85,11 +91,43 @@ Environment variables (Python / Docker):
 
 ## Deploy to Vercel
 
-This project is a standard Vercel app (Node serverless functions + static files):
+This project is a standard Vercel app (Node serverless functions + static files). `vercel.json`
+already pins the function to **Mumbai (`bom1`)** — the default US region is geo-blocked upstream.
 
-1. Push this folder to a Git repo, **or** run `npx vercel` inside it and follow the prompts.
-2. In Vercel: *Import Project* → framework auto-detected (None) → **Deploy**.
-3. Done — the site is live at `https://<project>.vercel.app`.
+Deploy from the CLI (no GitHub push needed):
+
+```bash
+npx vercel login          # approve the device link on your phone
+npx vercel --prod --yes   # deploy this folder to production
+```
+
+Or push this folder to a Git repo and use *Import Project* in the Vercel dashboard (framework
+auto-detected: None → **Deploy**). The site is live at `https://<project>.vercel.app`.
+
+### Telegram bot on Vercel (webhook mode)
+
+Vercel functions cannot long-poll `getUpdates`, so the same bot code (`lib/tgbot.js`) is exposed as a
+webhook at `POST /api/telegram`:
+
+1. Add the environment variable `TELEGRAM_BOT_TOKEN` = your BotFather token in Vercel
+   (Settings → Environment Variables) and redeploy, **or** pass `--env TELEGRAM_BOT_TOKEN=123:abc`
+   to `npx vercel --prod`.
+2. Point Telegram at the deployment (removes any polling/webhook first):
+
+   ```bash
+   ./set-webhook.sh https://<project>.vercel.app
+   ```
+
+   This calls `deleteWebhook` then `setWebhook` with
+   `secret_token = sha256("somu-webhook:" + token).hexdigest()[:40]` and
+   `allowed_updates = ["message", "callback_query"]`.
+3. Stop any locally running `node telegram-bot.js` / `py/bot.py` while the webhook is active
+   (Telegram allows only one delivery method).
+4. To go back to local polling: `./set-webhook.sh --delete` (or `./set-webhook.sh <url> --delete`).
+
+Serverless notes: the Telegram watchlist lives in `/tmp` (ephemeral — it may reset when the function
+cold-starts); buttons, search, trending, categories, posters, quality links and preview uploads all
+work the same as the polling bot. `GET /api/telegram` returns `{"ok":true,"service":"somu-telegram-webhook"}`.
 
 Layout that Vercel uses:
 
@@ -111,12 +149,15 @@ Environment variables (Vercel → Settings → Environment Variables, optional):
 | `MOVIEBOX_ALLOWED_ORIGINS` | unset | Extra comma-separated origins allowed to call `/api/*` |
 | `MOVIEBOX_ALLOW_ANY_STREAM_HOST` | unset | `1` disables the video/subtitle CDN host allow-list |
 | `MOVIEBOX_PROXY` | unset | Outbound HTTP/SOCKS proxy if the hosting IP is blocked upstream |
+| `TELEGRAM_BOT_TOKEN` | unset | Enables `POST /api/telegram` webhook handling |
+| `PUBLIC_URL` | auto | Public origin for Web App / stream buttons (auto on Vercel/Render/tunnel) |
 
 > If the API starts returning `visitor-login HTTP 403` ("Service not available in current region"),
-> the deployment's region is blocked upstream. Add `"regions": ["bom1"]` (Mumbai — Hobby allows one
-> region) to `vercel.json`, or set `MOVIEBOX_PROXY`. Function duration is capped (5 min on Hobby),
-> so very long playback is better on a long-running host such as Render/VPS. Vercel's serverless
-> functions also cannot long-poll the Telegram bot; host the bot with `py/app.py` on Render instead.
+> the function is running in a blocked region. Keep `"regions": ["bom1"]` (Mumbai — India and
+> Singapore egress work; US/EU/Hong Kong are blocked), or set `MOVIEBOX_PROXY`. Function duration is
+> capped (5 min on Hobby, set in `vercel.json`), so very long playback is better on a long-running
+> host such as Render/VPS. Vercel's serverless functions cannot long-poll the Telegram bot — use the
+> `/api/telegram` webhook above, or host `py/app.py` on Render.
 
 ## Features
 

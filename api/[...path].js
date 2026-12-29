@@ -12,5 +12,5 @@ module.exports = async (req, res) => {
   await handleApi(path === '/' ? '/health' : path, req, res);
 };
 
-// Long enough for media proxying on Vercel (Hobby allows up to 60s).
-module.exports.config = { maxDuration: 60 };
+// Long enough for media proxying / Telegram uploads (Vercel Hobby allows 300s).
+module.exports.config = { maxDuration: 300 };
