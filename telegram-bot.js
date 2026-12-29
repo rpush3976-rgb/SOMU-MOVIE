@@ -9,19 +9,19 @@
  *   TELEGRAM_BOT_TOKEN=123:abc node telegram-bot.js
  *
  * Token is also read from /tmp/opencode/tg_token.txt or ./telegram-token.txt.
+ * "Watch Online" buttons open the public web app (Telegram WebApp / in-app browser).
  */
 
 const fs = require('fs');
 const path = require('path');
 
 const LOCAL = (process.env.LOCAL_API || 'http://127.0.0.1:8090').replace(/\/$/, '');
-const MAX_PREVIEW_BYTES = 45 * 1024 * 1024; // Telegram Bot API upload limit ~50 MB
+const MAX_PREVIEW_BYTES = 45 * 1024 * 1024;
+const WATCHLIST_FILE = '/tmp/opencode/tg_watchlist.json';
+const TAB_NAMES = { 1: 'Home', 2: 'Movies', 5: 'TV Shows', 8: 'Anime', 23: 'Kids' };
 
 function readToken() {
-  const files = [
-    path.join(__dirname, 'telegram-token.txt'),
-    '/tmp/opencode/tg_token.txt',
-  ];
+  const files = [path.join(__dirname, 'telegram-token.txt'), '/tmp/opencode/tg_token.txt'];
   for (const f of files) {
     try {
       const t = fs.readFileSync(f, 'utf8').trim();
@@ -32,15 +32,23 @@ function readToken() {
 }
 
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || readToken()).trim();
-if (!TOKEN) {
+const TG_API = TOKEN ? `https://api.telegram.org/bot${TOKEN}` : '';
+if (require.main === module && !TOKEN) {
   console.error('TELEGRAM_BOT_TOKEN missing (env, ./telegram-token.txt or /tmp/opencode/tg_token.txt)');
   process.exit(1);
 }
-const TG_API = `https://api.telegram.org/bot${TOKEN}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const escHtml = (s) =>
   String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function fmtSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + ' GB';
+  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(0) + ' MB';
+  return (n / 1024).toFixed(0) + ' KB';
+}
 
 /* ------------------------------------------------------------------ Telegram */
 
@@ -60,11 +68,13 @@ async function tg(method, params) {
           await sleep((j.parameters.retry_after + 1) * 1000);
           continue;
         }
-        throw new Error(j.description || `telegram ${method} failed`);
+        const err = new Error(j.description || `telegram ${method} failed`);
+        err.tg = j;
+        throw err;
       }
       return j.result;
     } catch (e) {
-      if (attempt >= 2) throw e;
+      if (e.tg || attempt >= 2) throw e;
       await sleep(1200 * (attempt + 1));
     }
   }
@@ -89,12 +99,25 @@ async function tgUpload(method, fields, fileField, buf, filename, mime) {
 
 /* ------------------------------------------------------------------ Local API */
 
-async function apiGet(pathAndQuery) {
+async function apiRaw(pathAndQuery) {
   const res = await fetch(`${LOCAL}${pathAndQuery}`, { signal: AbortSignal.timeout(60000) });
   const j = await res.json().catch(() => null);
   if (!res.ok || !j) throw new Error((j && (j.error || j.message)) || `API HTTP ${res.status}`);
   if (j.code !== undefined && j.code !== 0) throw new Error(j.message || `API code ${j.code}`);
+  return j;
+}
+
+async function apiGet(pathAndQuery) {
+  const j = await apiRaw(pathAndQuery);
   return j.data !== undefined ? j.data : j;
+}
+
+function pickSubject(raw) {
+  if (!raw) return null;
+  let s = raw;
+  if (s.subject && typeof s.subject === 'object') s = s.subject;
+  if (!s.subjectId && !s.id) return null;
+  return s;
 }
 
 async function searchItems(q) {
@@ -111,6 +134,16 @@ async function getDetail(id) {
     seasons = s.seasons || [];
   } catch (_) {}
   return { d, seasons };
+}
+
+const homeCache = new Map();
+async function homeRows(tabId) {
+  const hit = homeCache.get(tabId);
+  if (hit && Date.now() - hit.ts < 5 * 60 * 1000) return hit.items;
+  const d = await apiGet(`/api/home?tabId=${tabId}&page=1`);
+  const items = d.items || [];
+  homeCache.set(tabId, { ts: Date.now(), items });
+  return items;
 }
 
 /* -------------------------------------------------------------- public tunnel */
@@ -131,21 +164,189 @@ function publicBase() {
   return best ? best.url : LOCAL;
 }
 
-/* ------------------------------------------------------------------- handlers */
+/* ------------------------------------------------------------------ watchlist */
 
-async function sendWelcome(chatId) {
-  await tg('sendMessage', {
-    chat_id: chatId,
-    parse_mode: 'HTML',
-    text:
-      '🎬 <b>SOMU MOVIE BOX</b>\n<i>WATCH • STREAM • ENJOY</i>\n\n' +
-      'Koi bhi movie ya series ka naam likh ke bhejo — main dhoondh dunga.\n\n' +
-      'Commands:\n/start — welcome\n/help — help',
+function loadWatchlist() {
+  try {
+    const db = JSON.parse(fs.readFileSync(WATCHLIST_FILE, 'utf8'));
+    return db && typeof db === 'object' ? db : {};
+  } catch (_) {
+    return {};
+  }
+}
+function saveWatchlist(db) {
+  try {
+    fs.writeFileSync(WATCHLIST_FILE, JSON.stringify(db));
+  } catch (_) {}
+}
+function watchlistOf(chatId) {
+  const db = loadWatchlist();
+  return Array.isArray(db[String(chatId)]) ? db[String(chatId)] : [];
+}
+function addWatchlist(chatId, item) {
+  const db = loadWatchlist();
+  const key = String(chatId);
+  const list = Array.isArray(db[key]) ? db[key] : [];
+  if (!list.some((x) => String(x.id) === String(item.id))) list.push(item);
+  db[key] = list.slice(-50);
+  saveWatchlist(db);
+}
+
+/* ------------------------------------------------------------------ keyboards */
+
+function subjectButtons(rawList, limit = 12) {
+  return (rawList || [])
+    .map(pickSubject)
+    .filter(Boolean)
+    .slice(0, limit)
+    .map((s) => {
+      const id = s.subjectId || s.id;
+      const title = String(s.title || 'Untitled');
+      const year = String(s.releaseDate || '').slice(0, 4);
+      const icon = Number(s.subjectType) === 2 ? '📺' : '🎬';
+      return [{ text: `${icon} ${title}${year ? ` (${year})` : ''}`.slice(0, 60), callback_data: `d:${id}` }];
+    });
+}
+
+function mainMenuKeyboard() {
+  const base = publicBase();
+  return {
+    inline_keyboard: [
+      [{ text: '🔍 Search', callback_data: 'm:search' }, { text: '🔥 Trending', callback_data: 'm:trending' }],
+      [{ text: '🎬 Movies', callback_data: 't:2' }, { text: '📺 TV Shows', callback_data: 't:5' }],
+      [{ text: '⭐ Anime', callback_data: 't:8' }, { text: '🧒 Kids', callback_data: 't:23' }],
+      [{ text: '🗂 Categories', callback_data: 'm:cats' }, { text: '👁 Watchlist', callback_data: 'm:watchlist' }],
+      [{ text: '🌐 Watch Online (Web App)', web_app: { url: base + '/#/home/1' } }],
+    ],
+  };
+}
+
+function welcomeText() {
+  return (
+    '🎬 <b>SOMU MOVIE BOX</b>\n<i>WATCH • STREAM • ENJOY</i>\n\n' +
+    '✅ <b>Welcome!</b>\n\n' +
+    '🔍 <b>Smart Search</b> — naam likho, seedha mil jayega\n' +
+    '📥 <b>HD Download</b> — 480p · 720p · 1080p links\n' +
+    '▶️ <b>Watch Online</b> — bina download, seedha stream\n' +
+    '🎞 <b>Multi Audio</b> — Hindi · English · Tamil · Telugu\n' +
+    '🔥 <b>Trending</b> · 🗂 <b>Categories</b> · 👁 <b>Watchlist</b>\n\n' +
+    '<b>Fast • Free • 24×7</b>\n👇 Neeche buttons se shuru karo'
+  );
+}
+
+async function editOrSend(chatId, msgId, text, keyboard) {
+  if (msgId) {
+    try {
+      await tg('editMessageText', {
+        chat_id: chatId,
+        message_id: msgId,
+        text,
+        parse_mode: 'HTML',
+        reply_markup: keyboard,
+      });
+      return;
+    } catch (_) {}
+  }
+  await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', reply_markup: keyboard });
+}
+
+/* ------------------------------------------------------------------- menus */
+
+async function showMenu(chatId, msgId) {
+  await editOrSend(chatId, msgId, welcomeText(), mainMenuKeyboard());
+}
+
+async function showCats(chatId, msgId) {
+  await editOrSend(chatId, msgId, '🗂 <b>Categories</b> — kya dekhna hai?', {
+    inline_keyboard: [
+      [{ text: '🎬 Movies', callback_data: 't:2' }, { text: '📺 TV Shows', callback_data: 't:5' }],
+      [{ text: '⭐ Anime', callback_data: 't:8' }, { text: '🧒 Kids', callback_data: 't:23' }],
+      [{ text: '🔥 Trending', callback_data: 'm:trending' }],
+      [{ text: '🏠 Menu', callback_data: 'm:menu' }],
+    ],
   });
 }
 
+async function showTab(chatId, msgId, tabId) {
+  try {
+    const items = await homeRows(tabId);
+    const rows = [];
+    items.forEach((it, i) => {
+      if ((it.subjects || []).length > 0) {
+        rows.push([{ text: ('📂 ' + String(it.title || 'Row').trim()).slice(0, 60), callback_data: `r:${tabId}:${i}` }]);
+      }
+    });
+    rows.splice(11);
+    rows.push([{ text: '🔙 Categories', callback_data: 'm:cats' }, { text: '🏠 Menu', callback_data: 'm:menu' }]);
+    const label = TAB_NAMES[tabId] || 'Tab ' + tabId;
+    await editOrSend(chatId, msgId, `🗂 <b>${escHtml(label)}</b> — category chuno:`, { inline_keyboard: rows });
+  } catch (e) {
+    await editOrSend(chatId, msgId, '❌ Categories load fail: ' + escHtml(e.message), {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm:menu' }]],
+    });
+  }
+}
+
+async function showRow(chatId, msgId, tabId, idx) {
+  try {
+    const items = await homeRows(tabId);
+    const row = items[idx];
+    if (!row || !(row.subjects || []).length) {
+      await editOrSend(chatId, msgId, '😕 Is category me kuch nahi mila.', {
+        inline_keyboard: [[{ text: '🔙 Back', callback_data: `t:${tabId}` }, { text: '🏠 Menu', callback_data: 'm:menu' }]],
+      });
+      return;
+    }
+    const rows = subjectButtons(row.subjects, 12);
+    rows.push([{ text: '🔙 Back', callback_data: `t:${tabId}` }, { text: '🏠 Menu', callback_data: 'm:menu' }]);
+    await editOrSend(chatId, msgId, `📂 <b>${escHtml(String(row.title || '').trim())}</b>\nTap to open details + play:`, {
+      inline_keyboard: rows,
+    });
+  } catch (e) {
+    await editOrSend(chatId, msgId, '❌ Load fail: ' + escHtml(e.message), {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm:menu' }]],
+    });
+  }
+}
+
+async function showTrending(chatId, msgId) {
+  try {
+    const items = await homeRows(1);
+    const withSubs = items.filter((it) => (it.subjects || []).length > 0);
+    const row = withSubs.find((it) => /trending/i.test(it.title || '')) || withSubs[0];
+    const subs = row ? row.subjects : [];
+    const rows = subjectButtons(subs, 12);
+    rows.push([{ text: '🔍 New Search', callback_data: 'm:search' }, { text: '🏠 Menu', callback_data: 'm:menu' }]);
+    await editOrSend(chatId, msgId, `🔥 <b>${escHtml(String((row && row.title) || 'Trending').trim())}</b>`, {
+      inline_keyboard: rows,
+    });
+  } catch (e) {
+    await editOrSend(chatId, msgId, '❌ Trending load fail: ' + escHtml(e.message), {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm:menu' }]],
+    });
+  }
+}
+
+async function showWatchlist(chatId, msgId) {
+  const list = watchlistOf(chatId);
+  if (!list.length) {
+    await editOrSend(
+      chatId,
+      msgId,
+      '👁 <b>Watchlist</b>\n\nAbhi khali hai — kisi title ka detail kholo aur ➕ Watchlist dabao.',
+      { inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'm:menu' }]] }
+    );
+    return;
+  }
+  const rows = list.map((x) => [{ text: ('🎬 ' + (x.title || x.id)).slice(0, 60), callback_data: `d:${x.id}` }]);
+  rows.push([{ text: '🏠 Menu', callback_data: 'm:menu' }]);
+  await editOrSend(chatId, msgId, '👁 <b>Watchlist</b> — tap to open:', { inline_keyboard: rows });
+}
+
+/* ------------------------------------------------------------------- flows */
+
 async function onSearch(chatId, q) {
-  await tg('sendMessage', { chat_id: chatId, text: `🔍 Searching "${q}" ...` }).catch(() => {});
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
   let items;
   try {
     items = await searchItems(q);
@@ -154,19 +355,19 @@ async function onSearch(chatId, q) {
     return;
   }
   if (!items.length) {
-    await tg('sendMessage', { chat_id: chatId, text: `😕 Kuch nahi mila "${q}" ke liye.` });
+    await tg('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'HTML',
+      text: `😕 Kuch nahi mila "<b>${escHtml(q)}</b>" ke liye.\nDoosra naam try karo ya /start dabao.`,
+    });
     return;
   }
-  const rows = items.map((s) => {
-    const title = String(s.title || 'Untitled');
-    const year = String(s.releaseDate || '').slice(0, 4);
-    const icon = Number(s.subjectType) === 2 ? '📺' : '🎬';
-    return [{ text: `${icon} ${title}${year ? ` (${year})` : ''}`.slice(0, 60), callback_data: `d:${s.subjectId || s.id}` }];
-  });
+  const rows = subjectButtons(items, 8);
+  rows.push([{ text: '🔍 New Search', callback_data: 'm:search' }, { text: '🏠 Menu', callback_data: 'm:menu' }]);
   await tg('sendMessage', {
     chat_id: chatId,
     parse_mode: 'HTML',
-    text: `Results for "<b>${escHtml(q)}</b>" — koi select karo:`,
+    text: `🔍 <b>${escHtml(q)}</b> — results:\nKisi title par tap karo (details + play).`,
     reply_markup: { inline_keyboard: rows },
   });
 }
@@ -208,8 +409,10 @@ async function onDetail(chatId, id) {
   const watchUrl = `${publicBase()}/#/watch/${encodeURIComponent(id)}?se=${se}&ep=${ep}`;
   const trailerUrl = d.trailer && d.trailer.VideoAddress && d.trailer.VideoAddress.url;
   const rows = [];
-  if (trailerUrl) rows.push([{ text: '▶️ Preview', callback_data: `p:${id}` }]);
-  rows.push([{ text: '🌐 Watch Full', url: watchUrl }]);
+  if (trailerUrl) rows.push([{ text: '🎬 Preview', callback_data: `p:${id}` }]);
+  rows.push([{ text: '▶️ Watch Online', web_app: { url: watchUrl } }]);
+  rows.push([{ text: '📥 Download / Quality', callback_data: `dl:${id}` }, { text: '➕ Watchlist', callback_data: `wl:${id}` }]);
+  rows.push([{ text: '🔍 New Search', callback_data: 'm:search' }, { text: '🏠 Menu', callback_data: 'm:menu' }]);
   const markup = { inline_keyboard: rows };
 
   const cover = d.cover && (typeof d.cover === 'string' ? d.cover : d.cover.url);
@@ -273,19 +476,81 @@ async function onPreview(chatId, id) {
   }
 }
 
+async function onDownload(chatId, id) {
+  await tg('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+  try {
+    const { d, seasons } = await getDetail(id);
+    const usable = (seasons || []).filter((s) => Number(s.maxEp) > 0);
+    const isSeries = Number(d.subjectType) === 2 || usable.length > 0;
+    let se = 0;
+    let ep = 0;
+    if (isSeries && usable.length) {
+      se = usable[0].se != null ? usable[0].se : 1;
+      ep = 1;
+    }
+    const raw = await apiRaw(`/api/play?id=${encodeURIComponent(id)}&se=${se}&ep=${ep}`);
+    const streams = (raw && raw.data && raw.data.streams) || [];
+    if (!streams.length) {
+      await tg('sendMessage', { chat_id: chatId, text: '❌ Is episode ke liye koi stream nahi mila.' });
+      return;
+    }
+    const base = publicBase();
+    const ref = raw.referer || 'https://moviebox01.com/';
+    const rows = streams.map((s) => {
+      const res = String(s.resolutions || '').split(',')[0].trim();
+      const label = `${res ? res + 'p' : 'Auto'} ${s.codecName || s.format || ''}${s.size ? ' · ' + fmtSize(s.size) : ''}`.trim();
+      const url = `${base}/api/stream?url=${encodeURIComponent(s.url)}&ref=${encodeURIComponent(ref)}`;
+      return [{ text: ('📥 ' + label).slice(0, 60), url }];
+    });
+    rows.push([{ text: '🏠 Menu', callback_data: 'm:menu' }]);
+    const title = `${d.title || 'Title'}${isSeries && usable.length ? ` · S${se} E${ep}` : ''}`;
+    await tg('sendMessage', {
+      chat_id: chatId,
+      parse_mode: 'HTML',
+      text: `📥 <b>${escHtml(title)}</b>\nQuality links (tap karke stream/download karo):`,
+      reply_markup: { inline_keyboard: rows },
+    });
+  } catch (e) {
+    await tg('sendMessage', { chat_id: chatId, text: `❌ Download links fail: ${e.message}` });
+  }
+}
+
+async function onWatchlistAdd(chatId, id) {
+  try {
+    const d = await apiGet(`/api/detail?id=${encodeURIComponent(id)}`);
+    addWatchlist(chatId, { id: String(id), title: d.title || '#' + id });
+  } catch (_) {
+    addWatchlist(chatId, { id: String(id), title: '#' + id });
+  }
+}
+
+/* ------------------------------------------------------------------- update */
+
 async function handleUpdate(upd) {
   if (upd.message) {
     const m = upd.message;
     const chatId = m.chat && m.chat.id;
     const text = (m.text || '').trim();
     if (!chatId || !text) return;
-    if (text === '/start') return sendWelcome(chatId);
+    if (text === '/start' || text === '/menu') return showMenu(chatId, null);
     if (text === '/help') {
       return tg('sendMessage', {
         chat_id: chatId,
         parse_mode: 'HTML',
-        text: 'Movie/series ka naam likho → results aayenge → title par tap karo → <b>▶️ Preview</b> ya <b>🌐 Watch Full</b>.',
+        text:
+          '🎬 <b>SOMU MOVIE BOX</b>\n\n' +
+          'Movie/series ka naam likho → results → title par tap → details + play.\n\n' +
+          'Commands: /start · /menu · /trending · /search <i>naam</i> · /help\n' +
+          'Web app: niche menu ka <b>🌐 Watch Online</b> button.',
       });
+    }
+    if (text === '/trending') return showTrending(chatId, null);
+    if (text.startsWith('/search')) {
+      const q = text.slice(7).trim();
+      if (!q) {
+        return tg('sendMessage', { chat_id: chatId, text: '🔍 Movie ya series ka naam likho — jaise /search Avatar' });
+      }
+      return onSearch(chatId, q);
     }
     return onSearch(chatId, text.slice(0, 120));
   }
@@ -293,20 +558,56 @@ async function handleUpdate(upd) {
   if (upd.callback_query) {
     const cq = upd.callback_query;
     const chatId = cq.message && cq.message.chat && cq.message.chat.id;
+    const msgId = cq.message && cq.message.message_id;
     const data = cq.data || '';
-    await tg('answerCallbackQuery', { callback_query_id: cq.id }).catch(() => {});
+    const parts = data.split(':');
+    const act = parts[0];
+    // always answer quickly
+    let toastText = '';
+    if (act === 'wl') {
+      await onWatchlistAdd(chatId, parts[1]).catch(() => {});
+      toastText = '✅ Watchlist me add ho gaya';
+    }
+    await tg('answerCallbackQuery', { callback_query_id: cq.id, text: toastText }).catch(() => {});
     if (!chatId) return;
-    if (data.startsWith('d:')) return onDetail(chatId, data.slice(2));
-    if (data.startsWith('p:')) return onPreview(chatId, data.slice(2));
+
+    if (act === 'm') {
+      if (parts[1] === 'menu') return showMenu(chatId, msgId);
+      if (parts[1] === 'search') {
+        return tg('sendMessage', {
+          chat_id: chatId,
+          parse_mode: 'HTML',
+          text: '🔍 Movie ya series ka naam likho…',
+        });
+      }
+      if (parts[1] === 'trending') return showTrending(chatId, msgId);
+      if (parts[1] === 'cats') return showCats(chatId, msgId);
+      if (parts[1] === 'watchlist') return showWatchlist(chatId, msgId);
+      return;
+    }
+    if (act === 't') return showTab(chatId, msgId, Number(parts[1]));
+    if (act === 'r') return showRow(chatId, msgId, Number(parts[1]), Number(parts[2]));
+    if (act === 'd') return onDetail(chatId, parts[1]);
+    if (act === 'p') return onPreview(chatId, parts[1]);
+    if (act === 'dl') return onDownload(chatId, parts[1]);
   }
 }
 
 /* ---------------------------------------------------------------------- loop */
 
-(async () => {
+async function main() {
   console.log('[bot] starting ...');
   const me = await tg('getMe');
   console.log(`[bot] @${me.username} ready (local ${LOCAL}, public ${publicBase()})`);
+  await tg('setMyCommands', {
+    commands: [
+      { command: 'start', description: 'Start / Main menu' },
+      { command: 'search', description: 'Search movies & series' },
+      { command: 'trending', description: 'Trending now' },
+      { command: 'menu', description: 'Main menu' },
+      { command: 'help', description: 'Help' },
+    ],
+  }).catch(() => {});
   let offset = 0;
   for (;;) {
     try {
@@ -328,4 +629,15 @@ async function handleUpdate(upd) {
       await sleep(3000);
     }
   }
-})();
+}
+
+if (require.main === module) {
+  main().catch((e) => { console.error('[bot] fatal:', e.message); process.exit(1); });
+}
+
+module.exports = {
+  welcomeText, mainMenuKeyboard, subjectButtons, publicBase,
+  searchItems, getDetail, homeRows, showMenu, showCats, showTab, showRow,
+  showTrending, showWatchlist, onSearch, onDetail, onPreview, onDownload,
+  onWatchlistAdd, handleUpdate, watchlistOf, addWatchlist,
+};

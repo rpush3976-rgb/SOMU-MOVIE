@@ -2250,6 +2250,13 @@
   }, true);
 
   function init() {
+    try {
+      const tgApp = window.Telegram && window.Telegram.WebApp;
+      if (tgApp) {
+        if (typeof tgApp.ready === 'function') tgApp.ready();
+        if (typeof tgApp.expand === 'function') tgApp.expand();
+      }
+    } catch (_) {}
     window.addEventListener('hashchange', route);
     initHeaderMotion();
     if (!location.hash) history.replaceState(null, '', '#/home/1');

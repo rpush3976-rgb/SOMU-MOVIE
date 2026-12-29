@@ -180,6 +180,22 @@ Useful methods: `ensureToken(force)`, `tabs()`, `homeTab(tabId, page)`,
 `seasonInfo(subjectId)`, `extCaptions(subjectId, resourceId, episode)`,
 `streamCaptions(subjectId, streamId)`, `webPlay(subjectId, se, ep, detailPath)`.
 
+## Telegram bot (optional)
+
+`telegram-bot.js` is a zero-dependency Telegram bot that runs next to the local server (so it uses
+the phone's residential IP) and opens the web app as a Telegram Web App for playback.
+
+```bash
+# 1. create a bot with @BotFather and copy the token
+echo '123456789:AA...' > telegram-token.txt     # gitignored
+# 2. run (server must be up: node test/server.js)
+node telegram-bot.js
+```
+
+Menu: Search · Trending · Movies / TV Shows / Anime / Kids · Categories · Watchlist ·
+**Watch Online (Web App)**. Title cards show poster, rating/year/genre/description,
+`▶️ Watch Online`, `📥 Download / Quality` (480p/720p/1080p stream links) and `🎬 Preview`.
+
 ## Routes in the SPA
 
 | Hash route | Page |
