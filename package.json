@@ -1,0 +1,9 @@
+{
+  "name": "somu-movie-box",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SOMU MOVIE BOX — premium OTT web app (Vercel)",
+  "engines": {
+    "node": ">=18"
+  }
+}
