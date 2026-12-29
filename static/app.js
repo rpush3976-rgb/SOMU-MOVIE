@@ -1908,6 +1908,188 @@
     }
   }
 
+  // ------------------------------------------------------------------ web bot
+  let botLog = null;
+
+  function botEnsureLog() {
+    if (botLog === null) {
+      botLog = [{
+        who: 'bot',
+        html: '👋 Hi! Kaunsi movie ya series dekhni hai?<br>Naam likho — jaise <b>Avatar</b> ya <b>Breaking Bad</b>.',
+      }];
+    }
+    return botLog;
+  }
+
+  function botBubble(who, html) {
+    return `<div class="bot-msg ${who}"><div class="bot-bubble">${html}</div></div>`;
+  }
+
+  function botAppend(who, html) {
+    botEnsureLog().push({ who, html });
+    const idx = botLog.length - 1;
+    const chat = document.getElementById('bot-chat');
+    if (chat) {
+      chat.insertAdjacentHTML('beforeend', botBubble(who, html));
+      chat.scrollTop = chat.scrollHeight;
+    }
+    return idx;
+  }
+
+  function botUpdate(idx, html) {
+    if (!botLog || !botLog[idx]) return;
+    botLog[idx].html = html;
+    const chat = document.getElementById('bot-chat');
+    if (!chat) return;
+    const node = chat.querySelectorAll('.bot-msg')[idx];
+    if (node) {
+      const bubble = node.querySelector('.bot-bubble');
+      if (bubble) bubble.innerHTML = html;
+      chat.scrollTop = chat.scrollHeight;
+    }
+  }
+
+  function renderBot() {
+    botEnsureLog();
+    view.innerHTML = `
+      <div class="page bot-page">
+        <div class="bot-head">
+          <div class="bot-head-icon" aria-hidden="true">🤖</div>
+          <div class="bot-head-copy">
+            <h1 class="bot-title">SOMU BOT</h1>
+            <p class="bot-sub">Search • Preview • Play — sab yahin</p>
+          </div>
+        </div>
+        <div class="bot-chat" id="bot-chat" aria-live="polite">
+          ${botLog.map((m) => botBubble(m.who, m.html)).join('')}
+        </div>
+        <form class="bot-form" id="bot-form" autocomplete="off">
+          <input id="bot-input" class="bot-input" type="text" placeholder="Movie ya series ka naam likho…" aria-label="Message SOMU bot" autocapitalize="off" spellcheck="false">
+          <button class="btn btn-primary bot-send" type="submit">Send</button>
+        </form>
+      </div>`;
+    const chat = document.getElementById('bot-chat');
+    const form = document.getElementById('bot-form');
+    const input = document.getElementById('bot-input');
+    if (chat) chat.scrollTop = chat.scrollHeight;
+    if (form) {
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const text = input ? input.value.trim() : '';
+        if (!text) return;
+        input.value = '';
+        botSearch(text);
+      });
+    }
+    if (input) setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (_) {} }, 60);
+  }
+
+  async function botSearch(raw) {
+    const q = String(raw || '').slice(0, 120);
+    botAppend('user', esc(q));
+    const idx = botAppend('bot', '<span class="bot-typing">🔍 Searching…</span>');
+    try {
+      const json = await api('/api/search', { q, page: 1, perPage: 6 });
+      const data = (json && json.data) || {};
+      const items = (data.items || data.subjects || [])
+        .map((it) => (it && it.subject ? it.subject : it))
+        .filter((s) => s && (s.subjectId || s.id));
+      if (!items.length) {
+        botUpdate(idx, `😕 Kuch nahi mila "<b>${esc(q)}</b>" ke liye. Doosra naam try karo.`);
+        return;
+      }
+      const cards = items.slice(0, 6).map((s) => {
+        const id = s.subjectId || s.id;
+        const title = s.title || 'Untitled';
+        const year = yearOf(s.releaseDate);
+        const isSer = Number(s.subjectType) === 2;
+        const cover = imgUrl(s.cover);
+        return `<button class="bot-result" type="button" data-bot-detail="${esc(id)}">
+          <span class="bot-result-thumb"><img src="${esc(cover)}" alt="" loading="lazy"></span>
+          <span class="bot-result-info">
+            <span class="bot-result-title">${esc(title)}</span>
+            <span class="bot-result-meta">${isSer ? '📺 TV Series' : '🎬 Movie'}${year ? ' · ' + esc(year) : ''}</span>
+          </span>
+          <span class="bot-result-chev">›</span>
+        </button>`;
+      }).join('');
+      botUpdate(idx, `<div class="bot-results">${cards}</div>`);
+    } catch (err) {
+      botUpdate(idx, `❌ Search failed: ${esc(err.message)}`);
+    }
+  }
+
+  async function botDetail(id) {
+    const idx = botAppend('bot', '<span class="bot-typing">⏳ Title load ho raha hai…</span>');
+    try {
+      const [detailJson, seasonJson] = await Promise.all([
+        api('/api/detail', { id }),
+        api('/api/season', { id }).catch(() => null),
+      ]);
+      const d = (detailJson && detailJson.data) || {};
+      const seasons = (seasonJson && seasonJson.data && Array.isArray(seasonJson.data.seasons)) ? seasonJson.data.seasons : [];
+      const usable = seasons.filter((s) => Number(s.maxEp) > 0);
+      const isSeries = isSeriesDetail(d) || usable.length > 0;
+      let se = 0;
+      let ep = 0;
+      if (isSeries && usable.length) {
+        se = usable[0].se != null ? usable[0].se : 1;
+        ep = 1;
+      }
+      const metaBits = [
+        ratingOf(d) ? '⭐ ' + ratingOf(d) : '',
+        yearOf(d.releaseDate),
+        d.duration || '',
+        d.contentRating || '',
+      ].filter(Boolean);
+      const desc = String(d.description || '').replace(/\s+/g, ' ').trim();
+      const cover = imgUrl(d.cover);
+      const trailer = d.trailer && d.trailer.VideoAddress && d.trailer.VideoAddress.url;
+      const card = `
+        <div class="bot-card">
+          <div class="bot-card-top">
+            ${cover ? `<img class="bot-card-poster" src="${esc(cover)}" alt="" loading="lazy">` : ''}
+            <div class="bot-card-info">
+              <div class="bot-card-title">${esc(d.title || 'Untitled')}</div>
+              ${metaBits.length ? `<div class="bot-card-meta">${esc(metaBits.join(' · '))}</div>` : ''}
+              ${d.genre ? `<div class="bot-card-tags">${esc(d.genre)}</div>` : ''}
+              <div class="bot-card-type">${isSeries ? '📺 TV Series' + (usable.length ? ' · ' + usable.length + ' seasons' : '') : '🎬 Movie'}</div>
+            </div>
+          </div>
+          ${desc ? `<p class="bot-card-desc">${esc(desc.slice(0, 260))}${desc.length > 260 ? '…' : ''}</p>` : ''}
+          <div class="bot-card-actions">
+            <a class="btn btn-primary btn-small" href="#/watch/${esc(id)}?se=${se}&ep=${ep}">${ICON_PLAY} Play</a>
+            <a class="btn btn-ghost btn-small" href="#/detail/${esc(id)}">ℹ️ Details</a>
+            ${trailer ? `<button class="btn btn-ghost btn-small" type="button" data-bot-preview="${esc(id)}">🎬 Preview</button>` : ''}
+          </div>
+        </div>`;
+      botUpdate(idx, card);
+    } catch (err) {
+      botUpdate(idx, `❌ Detail failed: ${esc(err.message)}`);
+    }
+  }
+
+  async function botPreview(id) {
+    const idx = botAppend('bot', '<span class="bot-typing">🎬 Preview load ho raha hai…</span>');
+    try {
+      const detailJson = await api('/api/detail', { id });
+      const d = (detailJson && detailJson.data) || {};
+      const video = d.trailer && d.trailer.VideoAddress;
+      const url = (video && video.url) || (Array.isArray(d.preVideoAddress) && d.preVideoAddress[0] && d.preVideoAddress[0].url);
+      if (!url) {
+        botUpdate(idx, 'Is title ka preview available nahi hai.');
+        return;
+      }
+      const src = '/api/stream?url=' + encodeURIComponent(url) + '&ref=' + encodeURIComponent('https://moviebox01.com/');
+      botUpdate(idx, `<div class="bot-preview">
+        <div class="bot-preview-title">🎬 ${esc(d.title || 'Preview')} — Preview</div>
+        <video class="bot-video" controls playsinline preload="metadata" src="${esc(src)}"></video>
+      </div>`);
+    } catch (err) {
+      botUpdate(idx, `❌ Preview failed: ${esc(err.message)}`);
+    }
+  }
+
   // ------------------------------------------------------------------ routing
   function parseHash() {
     const raw = location.hash.replace(/^#/, '') || '/home/1';
@@ -1987,6 +2169,16 @@
       return;
     }
 
+    if (name === 'bot') {
+      state.currentRoute = { name: 'bot' };
+      updateNavActive(null);
+      document.querySelectorAll('.nav-link[data-bot="1"]').forEach((link) => link.classList.add('active'));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      setTitle('Bot · SOMU MOVIE BOX');
+      renderBot();
+      return;
+    }
+
     location.replace('#/home/1');
   }
 
@@ -2015,6 +2207,18 @@
     const searchTerm = target.closest('[data-search-term]');
     if (searchTerm) {
       submitSearch(searchTerm.dataset.searchTerm);
+    }
+
+    const botDetailBtn = target.closest('[data-bot-detail]');
+    if (botDetailBtn) {
+      botDetail(botDetailBtn.dataset.botDetail);
+      return;
+    }
+
+    const botPreviewBtn = target.closest('[data-bot-preview]');
+    if (botPreviewBtn) {
+      botPreview(botPreviewBtn.dataset.botPreview);
+      return;
     }
   });
 

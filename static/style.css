@@ -2978,4 +2978,189 @@ body::after {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Web bot (#/bot)
+   -------------------------------------------------------------------------- */
+.bot-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
 
+.bot-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0 16px;
+}
+
+.bot-head-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  border-radius: 14px;
+  background: var(--grad);
+  box-shadow: 0 10px 30px rgba(255, 48, 61, 0.35);
+}
+
+.bot-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.bot-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.bot-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 2px 16px;
+}
+
+.bot-msg { display: flex; }
+.bot-msg.user { justify-content: flex-end; }
+
+.bot-bubble {
+  max-width: 88%;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.bot-msg.user .bot-bubble {
+  background: var(--grad);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  border-bottom-right-radius: 6px;
+}
+
+.bot-msg.bot .bot-bubble { border-bottom-left-radius: 6px; }
+
+.bot-typing { color: var(--muted); }
+
+.bot-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+}
+
+.bot-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
+}
+
+.bot-result:hover { border-color: rgba(255, 48, 61, 0.5); background: var(--surface-2); }
+.bot-result:active { transform: scale(0.985); }
+
+.bot-result-thumb {
+  flex: none;
+  width: 46px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.bot-result-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.bot-result-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+
+.bot-result-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bot-result-meta { font-size: 11.5px; color: var(--muted); }
+.bot-result-chev { color: var(--muted-2); font-size: 20px; }
+
+.bot-card { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.bot-card-top { display: flex; gap: 12px; }
+
+.bot-card-poster {
+  flex: none;
+  width: 78px;
+  height: 112px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-3);
+}
+
+.bot-card-info { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.bot-card-title { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.bot-card-meta { font-size: 12px; color: var(--muted); }
+.bot-card-tags { font-size: 11.5px; color: var(--accent-soft); }
+.bot-card-type { font-size: 11.5px; color: var(--muted-2); }
+.bot-card-desc { font-size: 12.8px; color: var(--muted); line-height: 1.5; }
+.bot-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bot-card-actions .btn { text-decoration: none; }
+
+.bot-preview { display: flex; flex-direction: column; gap: 8px; }
+.bot-preview-title { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+
+.bot-video {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 12px;
+  background: #000;
+  display: block;
+}
+
+.bot-form {
+  display: flex;
+  gap: 8px;
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(16, 16, 22, 0.92);
+  border: 1px solid var(--line-strong);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.bot-input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.bot-input:focus { border-color: rgba(255, 48, 61, 0.6); }
+.bot-send { flex: none; }
+
+@media (max-width: 880px) {
+  .bot-form { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .bot-bubble { max-width: 94%; }
+}

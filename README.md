@@ -188,6 +188,7 @@ Useful methods: `ensureToken(force)`, `tabs()`, `homeTab(tabId, page)`,
 | `#/search?q=<query>` | Search results (`#/search` shows the landing state) |
 | `#/detail/<subjectId>` | Title detail |
 | `#/watch/<subjectId>?se=<season>&ep=<episode>&dp=<detailPath>` | Player (movies use `se=0&ep=0`) |
+| `#/bot` | In-built web bot: chat-style search → title card → inline preview + Play |
 
 ## Troubleshooting
 
