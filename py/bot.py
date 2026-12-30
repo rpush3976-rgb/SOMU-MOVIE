@@ -41,27 +41,57 @@ _TOKEN_CACHE = None
 _client_obj = None
 _home_cache = {}
 _stop = threading.Event()
+_status = {
+    'running': False,
+    'username': None,
+    'started_at': None,
+    'last_poll_at': None,
+    'last_error': None,
+}
+_status_lock = threading.Lock()
+
+# Old @somuxmusicxbot token that was revoked. Hosts (e.g. Render dashboard) may
+# still have it in TELEGRAM_BOT_TOKEN; never let that override the fresh token
+# committed in telegram-token.txt.
+_DEAD_TOKEN_PREFIXES = ('9074924226:',)
 
 
-# ---------------------------------------------------------------- token/config
-def get_token():
-    global _TOKEN_CACHE
-    t = (os.environ.get('TELEGRAM_BOT_TOKEN') or '').strip()
-    if t:
-        return t
-    if _TOKEN_CACHE:
-        return _TOKEN_CACHE
+def get_status():
+    with _status_lock:
+        return dict(_status)
+
+
+def _set_status(**kw):
+    with _status_lock:
+        _status.update(kw)
+
+
+def _token_file():
     root = os.path.dirname(HERE)
     for f in (os.path.join(root, 'telegram-token.txt'), '/tmp/opencode/tg_token.txt'):
         try:
             with open(f, 'r', encoding='utf-8') as fh:
                 t = fh.read().strip()
             if t:
-                _TOKEN_CACHE = t
                 return t
         except Exception:
             pass
     return ''
+
+
+# ---------------------------------------------------------------- token/config
+def get_token():
+    global _TOKEN_CACHE
+    env_t = (os.environ.get('TELEGRAM_BOT_TOKEN') or '').strip()
+    if env_t and not env_t.startswith(_DEAD_TOKEN_PREFIXES):
+        return env_t
+    if _TOKEN_CACHE:
+        return _TOKEN_CACHE
+    t = _token_file()
+    if t:
+        _TOKEN_CACHE = t
+        return t
+    return env_t
 
 
 def tg_api_base():
@@ -493,6 +523,45 @@ def on_search(chat_id, q):
           {'inline_keyboard': rows})
 
 
+TRAILER_PROMO_MARKERS = ('80da52722ee7de7a4303290af6783424',)
+
+
+def is_promo_video(url, size=None, duration=None):
+    """MovieBox replaced most trailers with a 23s \"app update\" notice clip."""
+    u = str(url or '')
+    if any(m in u for m in TRAILER_PROMO_MARKERS):
+        return True
+    try:
+        sz = int(size or 0)
+    except Exception:
+        sz = 0
+    try:
+        du = float(duration or 0)
+    except Exception:
+        du = 0
+    if sz == 824720 and (du <= 0 or du <= 35):
+        return True
+    return False
+
+
+def genuine_trailer(d):
+    """Return a real trailer URL, or None if it is the upgrade notice clip."""
+    trailer = (d or {}).get('trailer') or {}
+    v = trailer.get('VideoAddress') if isinstance(trailer, dict) else None
+    meta = v if isinstance(v, dict) else {}
+    url = (v or {}).get('url') if isinstance(v, dict) else None
+    if not url:
+        pre = (d or {}).get('preVideoAddress')
+        if isinstance(pre, list) and pre and isinstance(pre[0], dict):
+            url = pre[0].get('url')
+            meta = pre[0]
+    if not url:
+        return None
+    if is_promo_video(url, meta.get('size'), meta.get('duration')):
+        return None
+    return url
+
+
 def on_detail(chat_id, subject_id):
     try:
         d, seasons = get_detail(subject_id)
@@ -528,8 +597,7 @@ def on_detail(chat_id, subject_id):
     caption = '\n'.join(lines)[:1024]
 
     watch_url = '%s/#/watch/%s?se=%s&ep=%s' % (public_base(), urllib.parse.quote(str(subject_id), safe=''), se, ep)
-    trailer = d.get('trailer') or {}
-    trailer_url = ((trailer.get('VideoAddress') or {}).get('url')) if isinstance(trailer, dict) else None
+    trailer_url = genuine_trailer(d)
     rows = []
     if trailer_url:
         rows.append([{'text': '🎬 Preview', 'callback_data': 'p:%s' % subject_id}])
@@ -573,15 +641,9 @@ def on_preview(chat_id, subject_id):
     except Exception as e:
         _send(chat_id, '❌ Preview fail: ' + esc_html(e))
         return
-    trailer = d.get('trailer') or {}
-    v = trailer.get('VideoAddress') if isinstance(trailer, dict) else None
-    url = (v or {}).get('url') if isinstance(v, dict) else None
+    url = genuine_trailer(d)
     if not url:
-        pre = d.get('preVideoAddress')
-        if isinstance(pre, list) and pre and isinstance(pre[0], dict):
-            url = pre[0].get('url')
-    if not url:
-        _send(chat_id, 'Is title ka preview available nahi hai.')
+        _send(chat_id, 'Is title ka official preview available nahi hai.')
         return
     if not _media_allowed(url):
         _send(chat_id, 'Preview URL allowed host nahi hai.')
@@ -725,8 +787,17 @@ def handle_update(upd):
 def poll_forever(log=print):
     if not get_token():
         raise RuntimeError('TELEGRAM_BOT_TOKEN missing')
+    _set_status(running=False, started_at=time.time(), last_error=None)
+    try:
+        # Polling mode needs no webhook; clear any leftover webhook so Telegram
+        # does not reject getUpdates with 409 Conflict.
+        tg_call('deleteWebhook', {'drop_pending_updates': False})
+    except Exception:
+        pass
     me = tg_call('getMe')
-    log('[bot] @%s ready (public %s)' % ((me or {}).get('username'), public_base()))
+    username = (me or {}).get('username')
+    _set_status(running=True, username=username, last_error=None)
+    log('[bot] @%s ready (public %s)' % (username, public_base()))
     try:
         tg_call('setMyCommands', {'commands': [
             {'command': 'start', 'description': 'Start / Main menu'},
@@ -745,6 +816,7 @@ def poll_forever(log=print):
                 'timeout': 25,
                 'allowed_updates': ['message', 'callback_query'],
             })
+            _set_status(last_poll_at=time.time(), last_error=None, running=True)
             for u in updates or []:
                 if isinstance(u, dict):
                     offset = int(u.get('update_id') or 0) + 1
@@ -753,6 +825,7 @@ def poll_forever(log=print):
                     except Exception as e:
                         log('[bot] update error: %s' % e)
         except Exception as e:
+            _set_status(last_error=str(e))
             log('[bot] poll error: %s' % e)
             if _stop.wait(3):
                 break
@@ -768,11 +841,13 @@ def _run_safe(log):
     try:
         poll_forever(log)
     except Exception as e:
+        _set_status(running=False, last_error=str(e))
         log('[bot] fatal: %s' % e)
 
 
 def stop():
     _stop.set()
+    _set_status(running=False)
 
 
 def main():

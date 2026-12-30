@@ -2043,6 +2043,24 @@
     }
   }
 
+  // MovieBox replaced most trailers with a 23s "app update" notice clip.
+  function genuineTrailerUrl(d) {
+    const video = d && d.trailer && d.trailer.VideoAddress;
+    let meta = video && typeof video === 'object' ? video : {};
+    let url = meta.url;
+    if (!url && Array.isArray(d && d.preVideoAddress) && d.preVideoAddress[0]) {
+      meta = d.preVideoAddress[0];
+      url = meta && meta.url;
+    }
+    if (!url) return '';
+    const u = String(url);
+    const size = Number(meta.size) || 0;
+    const dur = Number(meta.duration) || 0;
+    if (u.includes('80da52722ee7de7a4303290af6783424')) return '';
+    if (size === 824720 && (dur <= 0 || dur <= 35)) return '';
+    return url;
+  }
+
   async function botDetail(id) {
     const idx = botAppend('bot', '<span class="bot-typing">⏳ Title load ho raha hai…</span>');
     try {
@@ -2068,7 +2086,7 @@
       ].filter(Boolean);
       const desc = String(d.description || '').replace(/\s+/g, ' ').trim();
       const cover = imgUrl(d.cover);
-      const trailer = d.trailer && d.trailer.VideoAddress && d.trailer.VideoAddress.url;
+      const trailer = genuineTrailerUrl(d);
       const card = `
         <div class="bot-card">
           <div class="bot-card-top">
@@ -2098,10 +2116,9 @@
     try {
       const detailJson = await api('/api/detail', { id });
       const d = (detailJson && detailJson.data) || {};
-      const video = d.trailer && d.trailer.VideoAddress;
-      const url = (video && video.url) || (Array.isArray(d.preVideoAddress) && d.preVideoAddress[0] && d.preVideoAddress[0].url);
+      const url = genuineTrailerUrl(d);
       if (!url) {
-        botUpdate(idx, 'Is title ka preview available nahi hai.');
+        botUpdate(idx, 'Is title ka official preview available nahi hai.');
         return;
       }
       const src = '/api/stream?url=' + encodeURIComponent(url) + '&ref=' + encodeURIComponent('https://moviebox01.com/');

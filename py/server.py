@@ -305,7 +305,21 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if pathname == '/health':
-                return self.send_json({'ok': True, 'service': 'somu-movie-box'})
+                payload = {'ok': True, 'service': 'somu-movie-box'}
+                try:
+                    import bot as _bot
+                    st = _bot.get_status()
+                    last_poll = st.get('last_poll_at')
+                    payload['bot'] = {
+                        'configured': bool(_bot.get_token()),
+                        'running': bool(st.get('running')),
+                        'username': st.get('username'),
+                        'lastError': st.get('last_error'),
+                        'lastPollAgo': round(time.time() - last_poll, 1) if last_poll else None,
+                    }
+                except Exception:
+                    pass
+                return self.send_json(payload)
 
             if pathname == '/tabs':
                 return self.send_json(cache_get_or_set('tabs', 300, client.tabs))
