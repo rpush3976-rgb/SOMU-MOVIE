@@ -6,7 +6,7 @@
   const searchClear = document.getElementById('search-clear');
   const suggestionsEl = document.getElementById('suggestions');
 
-  const TABS = { 1: 'होम', 2: 'फ़िल्में', 5: 'टीवी शो', 8: 'एनीमे', 23: 'किड्स' };
+  const TABS = { 1: 'Home', 2: 'Movies', 5: 'TV Shows', 8: 'Anime', 23: 'Kids' };
   const POPULAR_SEARCHES = ['Avatar', 'Breaking Bad', 'Stranger Things', 'Interstellar', 'The Last of Us', 'One Piece', 'Dune', 'Anime'];
   const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const ICON_PLAY = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.2-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2Z" fill="currentColor"/></svg>';
@@ -111,9 +111,9 @@
 
   function typeLabel(subjectType) {
     const n = Number(subjectType);
-    if (n === 1) return 'फ़िल्म';
-    if (n === 2) return 'सीरीज़';
-    if (n === 5) return 'शॉर्ट';
+    if (n === 1) return 'Movie';
+    if (n === 2) return 'Series';
+    if (n === 5) return 'Short';
     return '';
   }
 
@@ -159,12 +159,12 @@
     let data = null;
     try { data = JSON.parse(text); } catch (_) { data = null; }
     if (!response.ok) {
-      throw new Error((data && (data.error || data.message)) || ('अनुरोध विफल (' + response.status + ')'));
+      throw new Error((data && (data.error || data.message)) || ('Request failed (' + response.status + ')'));
     }
-    if (!data || typeof data !== 'object') throw new Error('सर्वर का गलत जवाब');
+    if (!data || typeof data !== 'object') throw new Error('Invalid server response');
     if (data.error) throw new Error(data.error);
     if (typeof data.code === 'number' && data.code !== 0) {
-      throw new Error(data.message || ('API त्रुटि ' + data.code));
+      throw new Error(data.message || ('API error ' + data.code));
     }
     return data;
   }
@@ -214,7 +214,7 @@
   // ------------------------------------------------------------------ cards / rows
   function posterCard(item, options = {}) {
     const sid = subjectIdFrom(item);
-    const title = String(item.title || item.name || 'बिना शीर्षक');
+    const title = String(item.title || item.name || 'Untitled');
     const cover = imgUrl(item.cover) || imgUrl(item.image);
     const corner = item.corner || item.tag || '';
     const tag = options.tag || (corner ? String(corner) : '');
@@ -227,7 +227,7 @@
     const inner = `
       <div class="poster">
         <div class="poster-fallback">${esc(initial)}</div>
-        ${cover ? `<img src="${esc(cover)}" alt="${esc(title)} पोस्टर" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        ${cover ? `<img src="${esc(cover)}" alt="${esc(title)} poster" loading="lazy" referrerpolicy="no-referrer">` : ''}
         ${tag ? `<span class="poster-badge">${esc(tag)}</span>` : ''}
         ${rating ? `<span class="poster-rating">★ ${esc(rating)}</span>` : ''}
         ${rank ? `<span class="poster-rank">#${rank}</span>` : ''}
@@ -249,27 +249,27 @@
       : typeLabel(entry.subject && entry.subject.subjectType);
     const initial = String(title || '?').trim().charAt(0).toUpperCase() || '?';
     const inner = `
-      ${img ? `<img src="${esc(img)}" alt="${esc(title || 'फ़ीचर्ड')}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="landscape-fallback">${esc(initial)}</div>`}
+      ${img ? `<img src="${esc(img)}" alt="${esc(title || 'Featured')}" loading="lazy" referrerpolicy="no-referrer">` : `<div class="landscape-fallback">${esc(initial)}</div>`}
       <div class="landscape-caption">
-        <div class="landscape-title">${esc(title || 'बिना शीर्षक')}</div>
+        <div class="landscape-title">${esc(title || 'Untitled')}</div>
         ${sub ? `<div class="landscape-sub">${esc(sub)}</div>` : ''}
       </div>
     `;
     if (!sid) return `<div class="landscape-card is-static">${inner}</div>`;
-    return `<a class="landscape-card" href="#/detail/${esc(sid)}" aria-label="${esc(title || 'बिना शीर्षक')}">${inner}</a>`;
+    return `<a class="landscape-card" href="#/detail/${esc(sid)}" aria-label="${esc(title || 'Untitled')}">${inner}</a>`;
   }
 
   function buildPosterRow(title, subjects, options = {}) {
     if (!Array.isArray(subjects) || !subjects.length) return '';
     const cards = subjects.map((subject) => posterCard(subject, options)).join('');
-    const label = title || 'बिना शीर्षक';
+    const label = title || 'Untitled';
     return `
       <section class="row">
         <div class="row-head"><h2 class="row-title">${esc(label)}</h2></div>
         <div class="row-scroller-wrap">
-          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="${esc(label)} बाएँ स्क्रॉल करें">‹</button>
+          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="Scroll ${esc(label)} left">‹</button>
           <div class="scroller">${cards}</div>
-          <button class="scroll-btn next" type="button" data-dir="1" aria-label="${esc(label)} दाएँ स्क्रॉल करें">›</button>
+          <button class="scroll-btn next" type="button" data-dir="1" aria-label="Scroll ${esc(label)} right">›</button>
         </div>
       </section>`;
   }
@@ -289,7 +289,7 @@
     } else {
       cards = usable.map((entry) => posterCard({
         subjectId: subjectIdFrom(entry),
-        title: entry.content || (entry.subject && entry.subject.title) || entry.title || 'बिना शीर्षक',
+        title: entry.content || (entry.subject && entry.subject.title) || entry.title || 'Untitled',
         cover: entry.image || (entry.subject && entry.subject.cover) || null,
         subjectType: entry.subject && entry.subject.subjectType,
         releaseDate: (entry.subject && entry.subject.releaseDate) || '',
@@ -297,14 +297,14 @@
         imdbRatingValue: (entry.subject && entry.subject.imdbRatingValue) || entry.imdbRatingValue || '',
       })).join('');
     }
-    const label = title || 'फ़ीचर्ड';
+    const label = title || 'Featured';
     return `
       <section class="row">
         <div class="row-head"><h2 class="row-title">${esc(label)}</h2></div>
         <div class="row-scroller-wrap">
-          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="${esc(label)} बाएँ स्क्रॉल करें">‹</button>
+          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="Scroll ${esc(label)} left">‹</button>
           <div class="scroller">${cards}</div>
-          <button class="scroll-btn next" type="button" data-dir="1" aria-label="${esc(label)} दाएँ स्क्रॉल करें">›</button>
+          <button class="scroll-btn next" type="button" data-dir="1" aria-label="Scroll ${esc(label)} right">›</button>
         </div>
       </section>`;
   }
@@ -315,19 +315,19 @@
     if (!groups.length) return '';
     state.rankings.set(rowId, groups);
     const chips = groups.map((group, index) => {
-      const label = group.title || ('सूची ' + (index + 1));
+      const label = group.title || ('List ' + (index + 1));
       return `<button class="chip ${index === 0 ? 'active' : ''}" type="button" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" data-action="ranking" data-row="${esc(rowId)}" data-group="${index}">${esc(label)}</button>`;
     }).join('');
     const cards = groups[0].subjects.map((subject, index) => posterCard(subject, { rank: index + 1 })).join('');
-    const label = item.title || 'ट्रेंडिंग';
+    const label = item.title || 'Trending';
     return `
       <section class="row ranking-card" data-ranking-row="${esc(rowId)}">
         <div class="row-head"><h2 class="row-title">${esc(label)}</h2></div>
         <div class="ranking-chips" role="tablist" aria-label="${esc(label)}">${chips}</div>
         <div class="row-scroller-wrap">
-          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="${esc(label)} बाएँ स्क्रॉल करें">‹</button>
+          <button class="scroll-btn prev" type="button" data-dir="-1" aria-label="Scroll ${esc(label)} left">‹</button>
           <div class="scroller">${cards}</div>
-          <button class="scroll-btn next" type="button" data-dir="1" aria-label="${esc(label)} दाएँ स्क्रॉल करें">›</button>
+          <button class="scroll-btn next" type="button" data-dir="1" aria-label="Scroll ${esc(label)} right">›</button>
         </div>
       </section>`;
   }
@@ -353,7 +353,7 @@
     const cards = Array.from({ length: 6 }, () => '<div class="sk sk-card"></div>').join('');
     view.innerHTML = `
       <div class="page">
-        <div class="skeleton-note"><span class="spinner"></span> लोड हो रहा है ${esc(label || 'होम')}…</div>
+        <div class="skeleton-note"><span class="spinner"></span> Loading ${esc(label || 'home')}…</div>
         <div class="home-skeleton" aria-hidden="true">
           <div class="sk sk-hero"></div>
           <div class="sk sk-title"></div>
@@ -372,25 +372,25 @@
       const title = banner.content || (subject && subject.title) || 'Featured';
       const subjectType = subject ? Number(subject.subjectType) : 0;
       const metaBits = [];
-      if (subjectType === 1) metaBits.push('फ़िल्म');
-      else if (subjectType === 2) metaBits.push('सीरीज़');
+      if (subjectType === 1) metaBits.push('Movie');
+      else if (subjectType === 2) metaBits.push('Series');
       if (ratingOf(subject)) metaBits.push('★ ' + ratingOf(subject));
       const year = yearOf(subject && subject.releaseDate);
       if (year) metaBits.push(year);
       const genres = String((subject && subject.genre) || '').split(',').map((g) => g.trim()).filter(Boolean).slice(0, 2);
       if (genres.length) metaBits.push(genres.join(' · '));
-      const kicker = subjectType === 2 ? 'फ़ीचर्ड सीरीज़' : subjectType === 1 ? 'फ़ीचर्ड फ़िल्म' : 'फ़ीचर्ड';
+      const kicker = subjectType === 2 ? 'Featured Series' : subjectType === 1 ? 'Featured Movie' : 'Featured';
       const metaHtml = metaBits.map((bit, i) => (i ? '<span class="dot">•</span>' : '') + '<span>' + esc(bit) + '</span>').join('');
       let action = '';
       if (sid) {
         if (subjectType === 1) {
-          action = `<div class="hero-actions"><a class="btn btn-primary" href="#/watch/${esc(sid)}?se=0&ep=0">${ICON_PLAY} अभी देखें</a><a class="btn btn-glass" href="#/detail/${esc(sid)}">विवरण</a></div>`;
+          action = `<div class="hero-actions"><a class="btn btn-primary" href="#/watch/${esc(sid)}?se=0&ep=0">${ICON_PLAY} Watch Now</a><a class="btn btn-glass" href="#/detail/${esc(sid)}">Details</a></div>`;
         } else {
-          action = `<div class="hero-actions"><a class="btn btn-primary" href="#/detail/${esc(sid)}">${ICON_PLAY} अभी देखें</a></div>`;
+          action = `<div class="hero-actions"><a class="btn btn-primary" href="#/detail/${esc(sid)}">${ICON_PLAY} Watch Now</a></div>`;
         }
       }
       return `
-        <div class="hero-slide ${index === 0 ? 'active' : ''}" data-slide="${index}" role="group" aria-roledescription="स्लाइड" aria-label="${banners.length} में से ${index + 1}" aria-hidden="${index === 0 ? 'false' : 'true'}">
+        <div class="hero-slide ${index === 0 ? 'active' : ''}" data-slide="${index}" role="group" aria-roledescription="slide" aria-label="${index + 1} of ${banners.length}" aria-hidden="${index === 0 ? 'false' : 'true'}">
           <img class="hero-bg" src="${esc(image)}" alt="${esc(title)}" ${index === 0 ? '' : 'loading="lazy"'} referrerpolicy="no-referrer">
           <div class="hero-content">
             <span class="hero-kicker">${esc(kicker)}</span>
@@ -401,9 +401,9 @@
         </div>`;
     }).join('');
     const dots = banners.length > 1
-      ? `<div class="hero-dots" role="tablist" aria-label="फ़ीचर्ड स्लाइड्स">${banners.map((banner, i) => `<button class="hero-dot ${i === 0 ? 'active' : ''}" type="button" data-action="hero-dot" data-slide="${i}" aria-label="स्लाइड ${i + 1} पर जाएँ" aria-current="${i === 0 ? 'true' : 'false'}"></button>`).join('')}</div>`
+      ? `<div class="hero-dots" role="tablist" aria-label="Featured slides">${banners.map((banner, i) => `<button class="hero-dot ${i === 0 ? 'active' : ''}" type="button" data-action="hero-dot" data-slide="${i}" aria-label="Go to slide ${i + 1}" aria-current="${i === 0 ? 'true' : 'false'}"></button>`).join('')}</div>`
       : '';
-    return `<section class="hero" aria-roledescription="कैरोसेल" aria-label="फ़ीचर्ड">${slides}${dots}</section>`;
+    return `<section class="hero" aria-roledescription="carousel" aria-label="Featured">${slides}${dots}</section>`;
   }
 
   function setupHero(banners) {
@@ -488,7 +488,7 @@
       if (item.type === 'SUBJECTS_MOVIE') {
         sections += buildPosterRow(item.title, item.subjects || []);
       } else if (item.type === 'APPOINTMENT_LIST') {
-        sections += buildPosterRow(item.title, item.subjects || [], { tag: 'जल्द आ रहा है' });
+        sections += buildPosterRow(item.title, item.subjects || [], { tag: 'Coming soon' });
       } else if (item.type === 'RANKING_LIST_MULTI_TAB') {
         sections += buildRankingRow(item, 'rank-' + (rankIndex++));
       } else if (item.type === 'CUSTOM') {
@@ -500,8 +500,8 @@
     const content = sections || `
       <div class="empty-state">
         <div class="state-icon">∅</div>
-        <h2>यहाँ अभी कुछ नहीं है</h2>
-        <p>इस टैब में दिखाने के लिए कोई सूची नहीं है। फ़िल्में या टीवी शो टैब आज़माएँ।</p>
+        <h2>Nothing here yet</h2>
+        <p>This tab has no rows that the web client can show. Try the Movies or TV Shows tab instead.</p>
       </div>`;
     view.innerHTML = `<div class="page home-page">${heroHtml}<div class="rows">${content}</div></div>`;
     if (banners.length) setupHero(banners);
@@ -514,7 +514,7 @@
       renderHomeData(tabId, cached.data);
       return;
     }
-    homeSkeleton(TABS[String(tabId)] || 'यह टैब');
+    homeSkeleton(TABS[String(tabId)] || 'this tab');
     try {
       const json = await api('/api/home', { tabId, page: 1 });
       const data = json.data || {};
@@ -522,7 +522,7 @@
       if (isRoute('home', 'tabId', tabId)) renderHomeData(tabId, data);
     } catch (err) {
       if (isRoute('home', 'tabId', tabId)) {
-        renderErrorState('यह टैब लोड नहीं हो सका। ' + err.message, () => renderHome(tabId));
+        renderErrorState('Could not load this tab. ' + err.message, () => renderHome(tabId));
       }
     }
   }
@@ -532,9 +532,9 @@
       <div class="page">
         <div class="error-state">
           <div class="state-icon">!</div>
-          <h2>कुछ गड़बड़ हो गई</h2>
+          <h2>Something went wrong</h2>
           <p>${esc(message)}</p>
-          <button class="btn btn-primary" type="button" id="retry-btn">फिर कोशिश करें</button>
+          <button class="btn btn-primary" type="button" id="retry-btn">Try again</button>
         </div>
       </div>`;
     const button = document.getElementById('retry-btn');
@@ -562,13 +562,13 @@
     if (!grid || !season) return;
     const maxEp = Math.max(0, Number(season.maxEp) || 0);
     if (!maxEp) {
-      grid.innerHTML = '<p class="episode-empty">इस सीज़न में कोई एपिसोड नहीं है।</p>';
+      grid.innerHTML = '<p class="episode-empty">No episodes listed for this season.</p>';
       return;
     }
     let html = '';
     for (let ep = 1; ep <= maxEp; ep += 1) {
       if (hasResource) {
-        html += `<a class="episode-btn" href="#/watch/${esc(sid)}?se=${esc(season.se)}&ep=${ep}" aria-label="सीज़न ${esc(season.se)} एपिसोड ${ep}">${ep}</a>`;
+        html += `<a class="episode-btn" href="#/watch/${esc(sid)}?se=${esc(season.se)}&ep=${ep}" aria-label="Season ${esc(season.se)} episode ${ep}">${ep}</a>`;
       } else {
         html += `<span class="episode-btn disabled">${ep}</span>`;
       }
@@ -578,14 +578,14 @@
 
   function renderDetailData(detail, seasons) {
     const sid = String(detail.subjectId || '');
-    const title = detail.title || 'बिना शीर्षक';
+    const title = detail.title || 'Untitled';
     setTitle(title + ' · SOMU MOVIE BOX');
     const cover = imgUrl(detail.cover);
     const backdrop = imgUrl(detail.stills) || imgUrl(detail.trailer && detail.trailer.cover) || cover;
     const usableSeasons = (Array.isArray(seasons) ? seasons : []).filter((season) => Number(season.maxEp) > 0);
     const isSeries = isSeriesDetail(detail) || usableSeasons.length > 0;
     const hasResource = detail.hasResource !== false;
-    const typeText = isSeries ? 'टीवी सीरीज़' : (typeLabel(detail.subjectType) || 'फ़िल्म');
+    const typeText = isSeries ? 'TV Series' : (typeLabel(detail.subjectType) || 'Movie');
 
     const meta = [];
     if (yearOf(detail.releaseDate)) meta.push(`<span class="meta-pill">${esc(yearOf(detail.releaseDate))}</span>`);
@@ -601,28 +601,28 @@
     if (isSeries) {
       const firstSeason = usableSeasons[0];
       if (firstSeason && hasResource) {
-        playHtml = `<a class="btn btn-primary" href="#/watch/${esc(sid)}?se=${esc(firstSeason.se)}&ep=1">${ICON_PLAY} S${esc(firstSeason.se)} E1 चलाएँ</a>`;
+        playHtml = `<a class="btn btn-primary" href="#/watch/${esc(sid)}?se=${esc(firstSeason.se)}&ep=1">${ICON_PLAY} Play S${esc(firstSeason.se)} E1</a>`;
       } else {
-        playHtml = `<button class="btn btn-primary" type="button" disabled>${firstSeason ? 'अभी उपलब्ध नहीं' : 'कोई एपिसोड नहीं मिला'}</button>`;
+        playHtml = `<button class="btn btn-primary" type="button" disabled>${firstSeason ? 'Not available yet' : 'No episodes found'}</button>`;
       }
     } else if (hasResource) {
-      playHtml = `<a class="btn btn-primary" href="#/watch/${esc(sid)}?se=0&ep=0">${ICON_PLAY} फ़िल्म चलाएँ</a>`;
+      playHtml = `<a class="btn btn-primary" href="#/watch/${esc(sid)}?se=0&ep=0">${ICON_PLAY} Play Movie</a>`;
     } else {
-      playHtml = '<button class="btn btn-primary" type="button" disabled>अभी उपलब्ध नहीं</button>';
+      playHtml = '<button class="btn btn-primary" type="button" disabled>Not available yet</button>';
     }
 
     const similarQuery = String(title).replace(/\s*\[[^\]]*\]\s*/g, ' ').replace(/\s+/g, ' ').trim() || title;
-    const moreLink = `<a class="btn btn-ghost" href="#/search?q=${encodeURIComponent(similarQuery)}">इस जैसे और</a>`;
+    const moreLink = `<a class="btn btn-ghost" href="#/search?q=${encodeURIComponent(similarQuery)}">More Like This</a>`;
 
     const dubs = (Array.isArray(detail.dubs) ? detail.dubs : []).filter((dub) => dub && validSid(dub.subjectId));
     let audioHtml = '';
     if (dubs.length > 1) {
       const chips = dubs.map((dub) => {
-        const text = dub.lanName || dub.lanCode || 'ऑडियो';
+        const text = dub.lanName || dub.lanCode || 'Audio';
         if (String(dub.subjectId) === sid) return `<span class="chip active" aria-current="true">${esc(text)}</span>`;
         return `<a class="chip" href="#/detail/${esc(dub.subjectId)}">${esc(text)}</a>`;
       }).join('');
-      audioHtml = `<div class="audio-chips"><span class="audio-label">ऑडियो</span>${chips}</div>`;
+      audioHtml = `<div class="audio-chips"><span class="audio-label">Audio</span>${chips}</div>`;
     }
 
     const staff = (Array.isArray(detail.staffList) ? detail.staffList : [])
@@ -630,12 +630,12 @@
       .slice(0, 16);
     const staffHtml = staff.length ? `
       <section class="detail-section">
-        <div class="detail-section-head"><h2>कलाकार और क्रू</h2></div>
+        <div class="detail-section-head"><h2>Cast &amp; crew</h2></div>
         <div class="cast-row">
           ${staff.map((member) => {
             const avatar = imgUrl(member.avatarUrl);
             const initial = String(member.name || '?').trim().charAt(0).toUpperCase() || '?';
-            const role = member.character || (Number(member.staffType) === 2 ? 'निर्देशक' : 'क्रू');
+            const role = member.character || (Number(member.staffType) === 2 ? 'Director' : 'Crew');
             return `
               <div class="cast-card">
                 <div class="cast-avatar">
@@ -652,30 +652,30 @@
     let episodeHtml = '';
     if (usableSeasons.length) {
       const firstIndex = Math.max(0, usableSeasons.findIndex((season) => Number(season.maxEp) > 0));
-      const selectOptions = usableSeasons.map((season, index) => `<option value="${index}" ${index === firstIndex ? 'selected' : ''}>सीज़न ${esc(season.se)} · ${esc(season.maxEp)} एपिसोड</option>`).join('');
+      const selectOptions = usableSeasons.map((season, index) => `<option value="${index}" ${index === firstIndex ? 'selected' : ''}>Season ${esc(season.se)} · ${esc(season.maxEp)} eps</option>`).join('');
       episodeHtml = `
         <section class="detail-section episode-panel">
           <div class="episode-head">
-            <h2>एपिसोड</h2>
+            <h2>Episodes</h2>
             <div class="season-row">
-              <label for="season-select">सीज़न</label>
-              <div class="select-wrap"><select id="season-select" aria-label="सीज़न चुनें">${selectOptions}</select></div>
+              <label for="season-select">Season</label>
+              <div class="select-wrap"><select id="season-select" aria-label="Select season">${selectOptions}</select></div>
             </div>
           </div>
           <div class="episode-grid" id="episode-grid"></div>
-          <p class="note">एपिसोड चुनकर स्ट्रीम करें। ऑडियो भाषा ऊपर दिए ऑडियो चिप्स से बदल सकते हैं।</p>
+          <p class="note">Pick an episode to stream. Audio language can be changed with the Audio chips above.</p>
         </section>`;
     }
 
     view.innerHTML = `
       <div class="page detail-page">
-        <a class="back-link" href="#/home/${esc(state.lastTabId || 1)}">← ब्राउज़ पर वापस</a>
+        <a class="back-link" href="#/home/${esc(state.lastTabId || 1)}">← Back to browse</a>
         <section class="detail-hero">
           <div class="detail-backdrop" aria-hidden="true">${backdrop ? `<img src="${esc(backdrop)}" alt="" referrerpolicy="no-referrer">` : ''}</div>
           <div class="detail-content">
             <div class="detail-poster">
               <div class="poster-fallback">${esc(title.trim().charAt(0).toUpperCase() || '?')}</div>
-              ${cover ? `<img src="${esc(cover)}" alt="${esc(title)} पोस्टर" referrerpolicy="no-referrer">` : ''}
+              ${cover ? `<img src="${esc(cover)}" alt="${esc(title)} poster" referrerpolicy="no-referrer">` : ''}
             </div>
             <div class="detail-info">
               <h1 class="detail-title">${esc(title)}</h1>
@@ -689,7 +689,7 @@
         </section>
         ${episodeHtml}
         ${staffHtml}
-        <p class="note">स्ट्रीम्स इस ऐप से सर्व होते हैं। अगर स्ट्रीम लिंक एक्सपायर हो जाए तो एपिसोड दोबारा खोलें।</p>
+        <p class="note">Streams are served through this local app. If a stream link expires, reopen the episode to get a fresh one.</p>
       </div>`;
 
     if (usableSeasons.length) {
@@ -706,7 +706,7 @@
   }
 
   async function renderDetail(sid) {
-    setTitle('लोड हो रहा है… · SOMU MOVIE BOX');
+    setTitle('Loading… · SOMU MOVIE BOX');
     detailSkeleton();
     try {
       const detailJson = await api('/api/detail', { id: sid });
@@ -726,8 +726,8 @@
       renderDetailData(detail, seasons);
     } catch (err) {
       if (isRoute('detail', 'id', sid)) {
-        setTitle('कुछ गड़बड़ हो गई · SOMU MOVIE BOX');
-        renderErrorState('यह टाइटल लोड नहीं हो सका। ' + err.message, () => renderDetail(sid));
+        setTitle('Something went wrong · SOMU MOVIE BOX');
+        renderErrorState('Could not load this title. ' + err.message, () => renderDetail(sid));
       }
     }
   }
@@ -737,15 +737,15 @@
     state.search.token += 1;
     state.search.q = '';
     state.search.loading = false;
-    setTitle('खोजें · SOMU MOVIE BOX');
+    setTitle('Search · SOMU MOVIE BOX');
     const chips = POPULAR_SEARCHES.map((term) => `<button class="chip" type="button" data-search-term="${esc(term)}">${esc(term)}</button>`).join('');
     view.innerHTML = `
       <div class="page search-page">
         <div class="empty-state search-landing">
           <img class="landing-logo" src="/static/logo.png?v=20261237" alt="SOMU MOVIE BOX" width="168" height="160">
           <span class="landing-kicker">WATCH • STREAM • ENJOY</span>
-          <h2>देखने के लिए कुछ शानदार खोजें</h2>
-          <p>SOMU MOVIE BOX लाइब्रेरी में फ़िल्में, टीवी सीरीज़ और एनीमे खोजें, या नीचे दिए लोकप्रिय सुझावों से शुरू करें।</p>
+          <h2>Find something great to watch</h2>
+          <p>Search movies, TV series and anime across the SOMU MOVIE BOX library, or start with a popular pick below.</p>
           <div class="search-suggestions">${chips}</div>
         </div>
       </div>`;
@@ -757,14 +757,14 @@
       showSearchLanding();
       return;
     }
-    setTitle('खोज: ' + q + ' · SOMU MOVIE BOX');
+    setTitle('Search: ' + q + ' · SOMU MOVIE BOX');
     const token = state.search.token + 1;
     state.search = { token, q, page: 0, nextPage: null, hasMore: false, loading: false };
     view.innerHTML = `
       <div class="page search-page">
         <div class="search-heading">
-          <h1>खोज परिणाम</h1>
-          <p id="search-summary">“${esc(q)}” खोजा जा रहा है…</p>
+          <h1>Search results</h1>
+          <p id="search-summary">Searching for “${esc(q)}”…</p>
         </div>
         <div class="results-grid" id="results-grid" aria-live="polite"></div>
         <div class="load-more-wrap" id="search-footer"></div>
@@ -777,9 +777,9 @@
     return `
       <div class="error-state search-empty">
         <div class="state-icon">!</div>
-        <h2>खोज विफल रही</h2>
+        <h2>Search failed</h2>
         <p>${esc(message)}</p>
-        <button class="btn btn-primary btn-small" type="button" id="search-retry-btn">${esc(retryLabel || 'फिर कोशिश करें')}</button>
+        <button class="btn btn-primary btn-small" type="button" id="search-retry-btn">${esc(retryLabel || 'Try again')}</button>
       </div>`;
   }
 
@@ -788,8 +788,8 @@
     return `
       <div class="empty-state search-empty">
         <div class="state-icon">?</div>
-        <h2>“${esc(q)}” के लिए कोई परिणाम नहीं</h2>
-        <p>स्पेलिंग जाँचें या छोटा नाम आज़माएँ।</p>
+        <h2>No results for “${esc(q)}”</h2>
+        <p>Check the spelling or try a shorter title.</p>
         <div class="search-suggestions">${chips}</div>
       </div>`;
   }
@@ -806,7 +806,7 @@
       grid.innerHTML = skeleton;
       footer.innerHTML = '';
     } else {
-      footer.innerHTML = '<span class="spinner"></span><span class="status-text">और लोड हो रहे हैं…</span>';
+      footer.innerHTML = '<span class="spinner"></span><span class="status-text">Loading more…</span>';
     }
 
     try {
@@ -834,12 +834,12 @@
       const shown = grid.querySelectorAll('.poster-card').length;
       const count = Math.max(total != null ? total : 0, shown);
       const summary = document.getElementById('search-summary');
-      if (summary) summary.textContent = `“${q}” के लिए ${count} परिणाम`;
+      if (summary) summary.textContent = `${count} result${count === 1 ? '' : 's'} for “${q}”`;
 
       if (!items.length && !append) {
         footer.innerHTML = searchEmptyMarkup(q);
       } else if (s.hasMore) {
-        footer.innerHTML = '<button class="btn btn-ghost" type="button" id="load-more-btn">और देखें</button>';
+        footer.innerHTML = '<button class="btn btn-ghost" type="button" id="load-more-btn">Load more</button>';
         const button = document.getElementById('load-more-btn');
         if (button) {
           button.addEventListener('click', () => {
@@ -849,16 +849,16 @@
           });
         }
       } else {
-        const suffix = ` · कुल ${count} परिणाम`;
-        footer.innerHTML = `<span class="status-text">यहीं खत्म${suffix}</span>`;
+        const suffix = ` · ${count} result${count === 1 ? '' : 's'}`;
+        footer.innerHTML = `<span class="status-text">You've reached the end${suffix}</span>`;
       }
     } catch (err) {
       if (s.token !== state.search.token || !grid.isConnected) return;
       if (!append) {
         grid.innerHTML = '';
         const summary = document.getElementById('search-summary');
-        if (summary) summary.textContent = `“${q}” खोजा नहीं जा सका`;
-        footer.innerHTML = searchErrorMarkup(err.message, 'फिर कोशिश करें');
+        if (summary) summary.textContent = `Could not search for “${q}”`;
+        footer.innerHTML = searchErrorMarkup(err.message, 'Try again');
         const button = document.getElementById('search-retry-btn');
         if (button) {
           button.addEventListener('click', () => {
@@ -867,10 +867,10 @@
           });
         }
       } else {
-        footer.innerHTML = '<span class="status-text">और परिणाम लोड नहीं हो सके।</span><button class="btn btn-ghost btn-small" type="button" id="load-more-btn">दोबारा कोशिश</button>';
+        footer.innerHTML = '<span class="status-text">Could not load more results.</span><button class="btn btn-ghost btn-small" type="button" id="load-more-btn">Retry</button>';
         const button = document.getElementById('load-more-btn');
         if (button) button.addEventListener('click', () => loadSearchPage(q, page, true));
-        toast('और परिणाम लोड नहीं हो सके');
+        toast('Could not load more results');
       }
     } finally {
       if (state.search === s) s.loading = false;
@@ -892,7 +892,7 @@
     suggestionsEl.innerHTML = words.map((word) => `
       <button class="suggestion-item" type="button" role="option" data-suggestion="${esc(word)}">
         <span class="suggestion-word">${esc(word)}</span>
-        <span class="suggestion-kind">खोजें</span>
+        <span class="suggestion-kind">Search</span>
       </button>`).join('');
     suggestionsEl.hidden = false;
     searchInput.setAttribute('aria-expanded', 'true');
@@ -1050,7 +1050,7 @@
       <h3>${esc(title)}</h3>
       ${body ? `<p>${esc(body)}</p>` : ''}
       ${options.spinner ? '<span class="spinner"></span>' : ''}
-      ${options.refresh ? '<button class="btn btn-primary btn-small" type="button" id="overlay-refresh">स्ट्रीम रीफ़्रेश करें</button>' : ''}`;
+      ${options.refresh ? '<button class="btn btn-primary btn-small" type="button" id="overlay-refresh">Refresh stream</button>' : ''}`;
     overlay.hidden = false;
     const button = overlay.querySelector('#overlay-refresh');
     if (button) button.addEventListener('click', refreshWatchSources);
@@ -1098,7 +1098,7 @@
       }
       navigator.mediaSession.metadata = new MediaMetadata({
         title: d.title || 'SOMU MOVIE BOX',
-        artist: Number(w.se) > 0 ? `सीज़न ${w.se} · एपिसोड ${w.ep}` : 'फ़िल्म',
+        artist: Number(w.se) > 0 ? `Season ${w.se} · Episode ${w.ep}` : 'Movie',
         artwork: artworkSrc ? [{ src: artworkSrc, sizes: '512x512', type: 'image/jpeg' }] : [],
       });
     } catch (_) {}
@@ -1136,23 +1136,23 @@
     const dpSuffix = w.dp ? `&dp=${encodeURIComponent(w.dp)}` : '';
     const hrefFor = (se, ep) => `${base}?se=${se}&ep=${ep}${dpSuffix}`;
     const nav = [
-      prev ? `<a class="btn btn-ghost btn-small" href="${hrefFor(prev.se, prev.ep)}">← पिछला</a>` : '',
-      next ? `<a class="btn btn-ghost btn-small" href="${hrefFor(next.se, next.ep)}">अगला →</a>` : '',
+      prev ? `<a class="btn btn-ghost btn-small" href="${hrefFor(prev.se, prev.ep)}">← Previous</a>` : '',
+      next ? `<a class="btn btn-ghost btn-small" href="${hrefFor(next.se, next.ep)}">Next →</a>` : '',
     ].join('');
     const seasonChips = usable.map((item) => {
       const no = Number(item.se);
       const active = no === seasonNo;
-      return `<a class="chip ${active ? 'active' : ''}" href="${hrefFor(no, 1)}" ${active ? 'aria-current="true"' : ''}>सीज़न ${esc(no)}</a>`;
+      return `<a class="chip ${active ? 'active' : ''}" href="${hrefFor(no, 1)}" ${active ? 'aria-current="true"' : ''}>Season ${esc(no)}</a>`;
     }).join('');
     let episodeButtons = '';
     for (let e = 1; e <= maxEp; e += 1) {
       const active = onCurrentSeason && e === currentEp;
-      episodeButtons += `<a class="episode-btn ${active ? 'active' : ''}" href="${hrefFor(seasonNo, e)}" aria-label="सीज़न ${seasonNo} एपिसोड ${e}" ${active ? 'aria-current="true"' : ''}>${e}</a>`;
+      episodeButtons += `<a class="episode-btn ${active ? 'active' : ''}" href="${hrefFor(seasonNo, e)}" aria-label="Season ${seasonNo} episode ${e}" ${active ? 'aria-current="true"' : ''}>${e}</a>`;
     }
     return `
       <section class="watch-episodes">
         <div class="watch-episodes-head">
-          <h2>एपिसोड · सीज़न ${esc(seasonNo)}</h2>
+          <h2>Episodes · Season ${esc(seasonNo)}</h2>
           <div class="ep-nav">${nav}</div>
         </div>
         <div class="season-chips">${seasonChips}</div>
@@ -1164,20 +1164,20 @@
     const w = state.watch;
     if (!w) return;
     const d = w.detail || {};
-    const title = d.title || (w.data && w.data.title) || 'देखें';
+    const title = d.title || (w.data && w.data.title) || 'Watch';
     const cover = imgUrl(d.cover);
     const isSeries = Number(d.subjectType) === 2 || Number(d.seNum) > 0
       || (Array.isArray(w.seasons) && w.seasons.length > 0) || Number(w.se) > 0;
-    let episodeLabel = 'फ़िल्म';
-    if (isSeries) episodeLabel = Number(w.se) > 0 ? `सीज़न ${w.se} · एपिसोड ${w.ep}` : 'टीवी सीरीज़';
+    let episodeLabel = 'Movie';
+    if (isSeries) episodeLabel = Number(w.se) > 0 ? `Season ${w.se} · Episode ${w.ep}` : 'TV Series';
     const subBits = [episodeLabel, yearOf(d.releaseDate), d.corner || ''].filter(Boolean);
     const subHtml = subBits.map((bit, index) => (index ? '<span class="dot">•</span>' : '') + '<span>' + esc(bit) + '</span>').join('');
 
     const hasStreams = w.streams.length > 0;
-    let emptyReason = 'इस एपिसोड के लिए कोई MP4 स्ट्रीम नहीं मिली।';
-    if (w.data && w.data.vipLocked) emptyReason = 'यह एपिसोड VIP सदस्यों के लिए लॉक है।';
-    else if (d.hasResource === false) emptyReason = 'इस एपिसोड के लिए अभी कोई स्ट्रीम अपलोड नहीं हुई है।';
-    else if (w.data && Array.isArray(w.data.dash) && w.data.dash.length) emptyReason = 'इस एपिसोड के लिए सिर्फ़ DASH स्रोत उपलब्ध है। यह वेब क्लाइंट MP4 चलाता है, इसलिए दूसरा एपिसोड आज़माएँ।';
+    let emptyReason = 'No MP4 stream was returned for this episode.';
+    if (w.data && w.data.vipLocked) emptyReason = 'This episode is locked for VIP members on a visitor token.';
+    else if (d.hasResource === false) emptyReason = 'No stream has been uploaded for this episode yet.';
+    else if (w.data && Array.isArray(w.data.dash) && w.data.dash.length) emptyReason = 'Only a DASH source is available for this episode. This web client plays MP4 streams, so try another episode.';
 
     const posterAttr = cover ? ` poster="${esc(cover)}"` : '';
     const playerHtml = hasStreams
@@ -1186,58 +1186,58 @@
           <div class="player-buffering" aria-hidden="true"><span class="spinner"></span></div>
           <div class="player-ui" id="player-ui">
             <div class="player-top">
-              <span class="player-badge" id="player-badge"><span class="live-dot"></span><span id="player-badge-text">प्रीमियम</span></span>
+              <span class="player-badge" id="player-badge"><span class="live-dot"></span><span id="player-badge-text">Premium</span></span>
               <div class="player-top-actions">
-                <button class="pbtn" type="button" data-player="fit" aria-label="स्क्रीन भरें" aria-pressed="false" title="स्क्रीन भरें / फ़िट करें">${P_ICON.fit}</button>
-                <button class="pbtn" type="button" data-player="pip" aria-label="पिक्चर-इन-पिक्चर" title="पिक्चर-इन-पिक्चर">${P_ICON.pip}</button>
-                <button class="pbtn" type="button" data-player="fullscreen" aria-label="फ़ुल स्क्रीन" title="फ़ुल स्क्रीन"><span class="ic-enter">${P_ICON.full}</span><span class="ic-exit">${P_ICON.exitFull}</span></button>
+                <button class="pbtn" type="button" data-player="fit" aria-label="Fill screen" aria-pressed="false" title="Fill / fit screen">${P_ICON.fit}</button>
+                <button class="pbtn" type="button" data-player="pip" aria-label="Picture in picture" title="Picture in picture">${P_ICON.pip}</button>
+                <button class="pbtn" type="button" data-player="fullscreen" aria-label="Full screen" title="Full screen"><span class="ic-enter">${P_ICON.full}</span><span class="ic-exit">${P_ICON.exitFull}</span></button>
               </div>
             </div>
-            <button class="player-bigplay" id="player-bigplay" type="button" data-player="toggle" aria-label="चलाएँ">${P_ICON.play}</button>
+            <button class="player-bigplay" id="player-bigplay" type="button" data-player="toggle" aria-label="Play">${P_ICON.play}</button>
             <div class="player-bottom">
-              <input class="player-seek" id="player-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="सीक करें">
+              <input class="player-seek" id="player-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek">
               <div class="player-ctrl-row">
-                <button class="pbtn small" id="player-toggle" type="button" data-player="toggle" aria-label="चलाएँ" title="चलाएँ / रोकें"><span class="ic-play">${P_ICON.play}</span><span class="ic-pause">${P_ICON.pause}</span></button>
-                <button class="pbtn small player-skip" type="button" data-player="back10" aria-label="10 सेकंड पीछे" title="10 सेकंड पीछे">${P_ICON.back10}</button>
-                <button class="pbtn small player-skip" type="button" data-player="fwd10" aria-label="10 सेकंड आगे" title="10 सेकंड आगे">${P_ICON.fwd10}</button>
+                <button class="pbtn small" id="player-toggle" type="button" data-player="toggle" aria-label="Play" title="Play / Pause"><span class="ic-play">${P_ICON.play}</span><span class="ic-pause">${P_ICON.pause}</span></button>
+                <button class="pbtn small player-skip" type="button" data-player="back10" aria-label="Back 10 seconds" title="Back 10 seconds">${P_ICON.back10}</button>
+                <button class="pbtn small player-skip" type="button" data-player="fwd10" aria-label="Forward 10 seconds" title="Forward 10 seconds">${P_ICON.fwd10}</button>
                 <span class="player-time"><span id="player-current">0:00</span><span class="player-time-sep">/</span><span id="player-duration">0:00</span></span>
                 <span class="player-spacer"></span>
                 <span class="player-vol-wrap">
-                  <button class="pbtn small" id="player-mute" type="button" data-player="mute" aria-label="म्यूट" title="म्यूट"><span class="ic-vol">${P_ICON.volume}</span><span class="ic-muted">${P_ICON.mute}</span></button>
-                  <input class="player-volume" id="player-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="वॉल्यूम">
+                  <button class="pbtn small" id="player-mute" type="button" data-player="mute" aria-label="Mute" title="Mute"><span class="ic-vol">${P_ICON.volume}</span><span class="ic-muted">${P_ICON.mute}</span></button>
+                  <input class="player-volume" id="player-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
                 </span>
-                <button class="pbtn small pbtn-cc" id="player-cc" type="button" data-player="captions" aria-label="सबटाइटल चालू/बंद करें" aria-pressed="true" title="सबटाइटल">CC</button>
-                <button class="pbtn small pbtn-text" id="player-speed" type="button" data-player="speed" aria-label="प्लेबैक स्पीड" title="प्लेबैक स्पीड">1×</button>
-                <button class="pbtn small" type="button" data-player="fullscreen" aria-label="फ़ुल स्क्रीन" title="फ़ुल स्क्रीन"><span class="ic-enter">${P_ICON.full}</span><span class="ic-exit">${P_ICON.exitFull}</span></button>
+                <button class="pbtn small pbtn-cc" id="player-cc" type="button" data-player="captions" aria-label="Toggle subtitles" aria-pressed="true" title="Subtitles">CC</button>
+                <button class="pbtn small pbtn-text" id="player-speed" type="button" data-player="speed" aria-label="Playback speed" title="Playback speed">1×</button>
+                <button class="pbtn small" type="button" data-player="fullscreen" aria-label="Full screen" title="Full screen"><span class="ic-enter">${P_ICON.full}</span><span class="ic-exit">${P_ICON.exitFull}</span></button>
               </div>
             </div>
           </div>
           <div class="player-overlay" id="player-overlay" hidden></div>
         </div>`
-      : `<div class="watch-empty"><div class="state-icon">${ICON_PLAY}</div><h3>कोई स्ट्रीम उपलब्ध नहीं</h3><p>${esc(emptyReason)}</p></div>`;
+      : `<div class="watch-empty"><div class="state-icon">${ICON_PLAY}</div><h3>No stream available</h3><p>${esc(emptyReason)}</p></div>`;
 
     const qualityButtons = w.streams.map((stream, index) => {
-      const label = stream.resolution ? `${stream.resolution}p` : 'ऑटो';
+      const label = stream.resolution ? `${stream.resolution}p` : 'Auto';
       return `<button class="quality-btn ${index === w.index ? 'active' : ''}" type="button" data-quality="${index}">${esc(label)}${stream.codecName ? `<span>${esc(stream.codecName)}</span>` : ''}</button>`;
     }).join('');
     const controlsHtml = `
       <div class="watch-controls">
         ${hasStreams
-          ? `<div class="quality-row"><span class="control-label">क्वालिटी</span><div class="quality-chips" id="quality-chips">${qualityButtons}</div></div><div class="source-info" id="source-info">${streamInfoHtml(w)}</div>`
-          : '<div class="source-info"><span>कोई MP4 स्रोत नहीं</span></div>'}
-        <button class="btn btn-ghost btn-small" type="button" id="refresh-play">↻ स्ट्रीम रीफ़्रेश करें</button>
+          ? `<div class="quality-row"><span class="control-label">Quality</span><div class="quality-chips" id="quality-chips">${qualityButtons}</div></div><div class="source-info" id="source-info">${streamInfoHtml(w)}</div>`
+          : '<div class="source-info"><span>No MP4 source</span></div>'}
+        <button class="btn btn-ghost btn-small" type="button" id="refresh-play">↻ Refresh stream</button>
       </div>`;
 
     view.innerHTML = `
       <div class="page watch-page">
         <div class="watch-top">
-          <a class="back-link" href="#/detail/${esc(w.sid)}">← विवरण पर वापस</a>
+          <a class="back-link" href="#/detail/${esc(w.sid)}">← Back to details</a>
           <h1 class="watch-title">${esc(title)}</h1>
           <div class="watch-sub">${subHtml}</div>
         </div>
         ${playerHtml}
         ${controlsHtml}
-        <p class="note">प्लेबैक लिंक कुछ देर में एक्सपायर हो जाते हैं। वीडियो रुके या फेल हो तो “स्ट्रीम रीफ़्रेश करें” दबाएँ।</p>
+        <p class="note">Playback links are short-lived. If the video stalls or fails, tap “Refresh stream” to get fresh sources.</p>
         ${buildWatchEpisodes(w)}
       </div>`;
 
@@ -1258,10 +1258,10 @@
     const refreshButton = document.getElementById('refresh-play');
     if (refreshButton) {
       refreshButton.disabled = true;
-      refreshButton.textContent = 'रीफ़्रेश हो रहा है…';
+      refreshButton.textContent = 'Refreshing…';
     }
     if (document.getElementById('player-overlay')) {
-      setPlayerOverlay('स्ट्रीम रीफ़्रेश हो रही है…', 'नया प्लेबैक लिंक लाया जा रहा है।', { spinner: true });
+      setPlayerOverlay('Refreshing stream…', 'Fetching a fresh playback link.', { spinner: true });
     }
     try {
       const params = { subjectId: w.sid, se: w.se, ep: w.ep };
@@ -1289,17 +1289,17 @@
         errorShown: false,
       };
       renderWatchData();
-      toast('प्लेबैक लिंक रीफ़्रेश हो गया');
+      toast('Playback link refreshed');
     } catch (err) {
       if (seq !== state.watchSeq || !isRoute('watch')) return;
       if (refreshButton) {
         refreshButton.disabled = false;
-        refreshButton.textContent = '↻ स्ट्रीम रीफ़्रेश करें';
+        refreshButton.textContent = '↻ Refresh stream';
       }
       if (document.getElementById('player-overlay')) {
-        setPlayerOverlay('स्ट्रीम रीफ़्रेश नहीं हो सकी', err.message || 'कृपया फिर कोशिश करें।', { refresh: true });
+        setPlayerOverlay('Could not refresh the stream', err.message || 'Please try again.', { refresh: true });
       }
-      toast('स्ट्रीम रीफ़्रेश नहीं हो सकी');
+      toast('Could not refresh stream');
     }
   }
 
@@ -1464,8 +1464,8 @@
         setTelegramFullscreen(active);
       }
       wrap.querySelectorAll('[data-player="fullscreen"]').forEach((button) => {
-        button.setAttribute('aria-label', active ? 'फ़ुल स्क्रीन से बाहर' : 'फ़ुल स्क्रीन');
-        button.setAttribute('title', active ? 'फ़ुल स्क्रीन से बाहर' : 'फ़ुल स्क्रीन');
+        button.setAttribute('aria-label', active ? 'Exit full screen' : 'Full screen');
+        button.setAttribute('title', active ? 'Exit full screen' : 'Full screen');
       });
       if (active && wrap.classList.contains('is-portrait') && screen.orientation && typeof screen.orientation.lock === 'function') {
         try {
@@ -1481,9 +1481,9 @@
       const w = state.watch;
       const stream = w && w.streams[w.index];
       const bits = [];
-      if (wrap && wrap.classList.contains('is-portrait')) bits.push('शॉर्ट्स');
+      if (wrap && wrap.classList.contains('is-portrait')) bits.push('Shorts');
       if (stream && stream.resolution) bits.push(stream.resolution + 'p');
-      bits.push(stream && stream.codecName ? String(stream.codecName).toUpperCase() : 'ऑटो');
+      bits.push(stream && stream.codecName ? String(stream.codecName).toUpperCase() : 'Auto');
       badgeTextEl.textContent = bits.join(' · ');
     }
 
@@ -1573,8 +1573,8 @@
       const muted = !!(video.muted || video.volume === 0);
       if (muteBtn) {
         muteBtn.classList.toggle('is-muted', muted);
-        muteBtn.setAttribute('aria-label', muted ? 'अनम्यूट' : 'म्यूट');
-        muteBtn.setAttribute('title', muted ? 'अनम्यूट' : 'म्यूट');
+        muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+        muteBtn.setAttribute('title', muted ? 'Unmute' : 'Mute');
       }
       if (volumeEl) {
         const shown = muted ? 0 : (Number.isFinite(video.volume) ? video.volume : 1);
@@ -1607,7 +1607,7 @@
     function toggleCaptions() {
       const tracks = captionTracks().filter((track) => !track.kind || track.kind === 'subtitles' || track.kind === 'captions');
       if (!tracks.length) {
-        toast('इस स्ट्रीम के लिए सबटाइटल उपलब्ध नहीं');
+        toast('No subtitles available for this stream');
         return;
       }
       const nextOn = !tracks.some((track) => track.mode === 'showing');
@@ -1615,7 +1615,7 @@
         try { track.mode = nextOn && index === 0 ? 'showing' : 'disabled'; } catch (_) {}
       });
       syncCaptionsUi();
-      toast(nextOn ? 'सबटाइटल चालू' : 'सबटाइटल बंद');
+      toast(nextOn ? 'Subtitles on' : 'Subtitles off');
     }
 
     function syncCaptionsUi() {
@@ -1651,7 +1651,7 @@
 
     async function togglePip() {
       if (!(document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function')) {
-        toast('यहाँ पिक्चर-इन-पिक्चर समर्थित नहीं है');
+        toast('Picture-in-picture is not supported here');
         return;
       }
       try {
@@ -1661,7 +1661,7 @@
           await video.requestPictureInPicture();
         }
       } catch (_) {
-        toast('पिक्चर-इन-पिक्चर अभी उपलब्ध नहीं है');
+        toast('Picture-in-picture is not available right now');
       }
     }
 
@@ -1757,7 +1757,7 @@
           else if (action === 'speed') {
             speedIndex = (speedIndex + 1) % SPEEDS.length;
             applySpeed();
-            toast('प्लेबैक स्पीड ' + (speedBtn ? speedBtn.textContent : ''));
+            toast('Playback speed ' + (speedBtn ? speedBtn.textContent : ''));
           } else if (action === 'fit') toggleFit();
           else if (action === 'pip') togglePip();
           else if (action === 'fullscreen') toggleFullscreen();
@@ -1826,15 +1826,15 @@
     });
     video.addEventListener('play', () => {
       if (wrap) { wrap.classList.add('is-playing'); wrap.classList.remove('is-idle'); }
-      if (toggleBtn) toggleBtn.setAttribute('aria-label', 'रोकें');
-      if (bigPlayBtn) bigPlayBtn.setAttribute('aria-label', 'रोकें');
+      if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Pause');
+      if (bigPlayBtn) bigPlayBtn.setAttribute('aria-label', 'Pause');
       scheduleIdle();
     });
     video.addEventListener('pause', () => {
       clearTimeout(idleTimer);
       if (wrap) { wrap.classList.remove('is-playing', 'is-idle'); }
-      if (toggleBtn) toggleBtn.setAttribute('aria-label', 'चलाएँ');
-      if (bigPlayBtn) bigPlayBtn.setAttribute('aria-label', video.ended ? 'दोबारा चलाएँ' : 'चलाएँ');
+      if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Play');
+      if (bigPlayBtn) bigPlayBtn.setAttribute('aria-label', video.ended ? 'Replay' : 'Play');
     });
     video.addEventListener('waiting', () => { if (wrap) wrap.classList.add('is-buffering'); });
     video.addEventListener('canplay', () => { if (wrap) wrap.classList.remove('is-buffering'); });
@@ -1936,7 +1936,7 @@
       const w = state.watch;
       if (w) w.errorShown = true;
       if (wrap) wrap.classList.remove('is-buffering');
-      setPlayerOverlay('प्लेबैक विफल', 'वीडियो लिंक एक्सपायर हो गया हो सकता है या स्रोत अस्थायी रूप से उपलब्ध नहीं है। नया लिंक लाने के लिए रीफ़्रेश करें।', { refresh: true });
+      setPlayerOverlay('Playback failed', 'The video link may have expired or the source is temporarily unavailable. Refresh to get a new link.', { refresh: true });
     });
     video.addEventListener('playing', () => {
       hidePlayerOverlay();
@@ -1978,7 +1978,7 @@
     const seq = ++state.watchSeq;
     state.watch = null;
     watchSkeleton();
-    setTitle('स्ट्रीम लोड हो रही है… · SOMU MOVIE BOX');
+    setTitle('Loading stream… · SOMU MOVIE BOX');
     try {
       const params = { subjectId: sid, se, ep };
       if (dp) params.detailPath = dp;
@@ -2017,12 +2017,12 @@
         captionSeq: 0,
         errorShown: false,
       };
-      setTitle((detail && detail.title ? detail.title : 'देखें') + ' · SOMU MOVIE BOX');
+      setTitle((detail && detail.title ? detail.title : 'Watch') + ' · SOMU MOVIE BOX');
       renderWatchData();
     } catch (err) {
       if (seq === state.watchSeq && isRoute('watch')) {
-        setTitle('स्ट्रीम उपलब्ध नहीं · SOMU MOVIE BOX');
-        renderErrorState('स्ट्रीम लोड नहीं हो सकी। ' + err.message, () => renderWatch(sid, se, ep, dp));
+        setTitle('Stream unavailable · SOMU MOVIE BOX');
+        renderErrorState('Could not load the stream. ' + err.message, () => renderWatch(sid, se, ep, dp));
       }
     }
   }
@@ -2034,7 +2034,7 @@
     if (botLog === null) {
       botLog = [{
         who: 'bot',
-        html: '👋 नमस्ते! कौनसी मूवी या सीरीज़ देखनी है?<br>नाम लिखें — जैसे <b>Avatar</b> या <b>Breaking Bad</b>.',
+        html: '👋 Hi! Kaunsi movie ya series dekhni hai?<br>Naam likho — jaise <b>Avatar</b> ya <b>Breaking Bad</b>.',
       }];
     }
     return botLog;
@@ -2075,16 +2075,16 @@
         <div class="bot-head">
           <div class="bot-head-icon" aria-hidden="true">🤖</div>
           <div class="bot-head-copy">
-            <h1 class="bot-title">SOMU बॉट</h1>
-            <p class="bot-sub">खोजें • प्रीव्यू • देखें — सब यहीं</p>
+            <h1 class="bot-title">SOMU BOT</h1>
+            <p class="bot-sub">Search • Preview • Play — sab yahin</p>
           </div>
         </div>
         <div class="bot-chat" id="bot-chat" aria-live="polite">
           ${botLog.map((m) => botBubble(m.who, m.html)).join('')}
         </div>
         <form class="bot-form" id="bot-form" autocomplete="off">
-          <input id="bot-input" class="bot-input" type="text" placeholder="मूवी या सीरीज़ का नाम लिखें…" aria-label="SOMU बॉट को संदेश" autocapitalize="off" spellcheck="false">
-          <button class="btn btn-primary bot-send" type="submit">भेजें</button>
+          <input id="bot-input" class="bot-input" type="text" placeholder="Movie ya series ka naam likho…" aria-label="Message SOMU bot" autocapitalize="off" spellcheck="false">
+          <button class="btn btn-primary bot-send" type="submit">Send</button>
         </form>
       </div>`;
     const chat = document.getElementById('bot-chat');
@@ -2106,7 +2106,7 @@
   async function botSearch(raw) {
     const q = String(raw || '').slice(0, 120);
     botAppend('user', esc(q));
-    const idx = botAppend('bot', '<span class="bot-typing">🔍 खोज रहे हैं…</span>');
+    const idx = botAppend('bot', '<span class="bot-typing">🔍 Searching…</span>');
     try {
       const json = await api('/api/search', { q, page: 1, perPage: 6 });
       const data = (json && json.data) || {};
@@ -2114,12 +2114,12 @@
         .map((it) => (it && it.subject ? it.subject : it))
         .filter((s) => s && (s.subjectId || s.id));
       if (!items.length) {
-        botUpdate(idx, `😕 "<b>${esc(q)}</b>" के लिए कुछ नहीं मिला। दूसरा नाम आज़माएँ।`);
+        botUpdate(idx, `😕 Kuch nahi mila "<b>${esc(q)}</b>" ke liye. Doosra naam try karo.`);
         return;
       }
       const cards = items.slice(0, 6).map((s) => {
         const id = s.subjectId || s.id;
-        const title = s.title || 'बिना शीर्षक';
+        const title = s.title || 'Untitled';
         const year = yearOf(s.releaseDate);
         const isSer = Number(s.subjectType) === 2;
         const cover = imgUrl(s.cover);
@@ -2127,14 +2127,14 @@
           <span class="bot-result-thumb"><img src="${esc(cover)}" alt="" loading="lazy"></span>
           <span class="bot-result-info">
             <span class="bot-result-title">${esc(title)}</span>
-            <span class="bot-result-meta">${isSer ? '📺 टीवी सीरीज़' : '🎬 फ़िल्म'}${year ? ' · ' + esc(year) : ''}</span>
+            <span class="bot-result-meta">${isSer ? '📺 TV Series' : '🎬 Movie'}${year ? ' · ' + esc(year) : ''}</span>
           </span>
           <span class="bot-result-chev">›</span>
         </button>`;
       }).join('');
       botUpdate(idx, `<div class="bot-results">${cards}</div>`);
     } catch (err) {
-      botUpdate(idx, `❌ खोज विफल: ${esc(err.message)}`);
+      botUpdate(idx, `❌ Search failed: ${esc(err.message)}`);
     }
   }
 
@@ -2157,7 +2157,7 @@
   }
 
   async function botDetail(id) {
-    const idx = botAppend('bot', '<span class="bot-typing">⏳ टाइटल लोड हो रहा है…</span>');
+    const idx = botAppend('bot', '<span class="bot-typing">⏳ Title load ho raha hai…</span>');
     try {
       const [detailJson, seasonJson] = await Promise.all([
         api('/api/detail', { id }),
@@ -2187,42 +2187,42 @@
           <div class="bot-card-top">
             ${cover ? `<img class="bot-card-poster" src="${esc(cover)}" alt="" loading="lazy">` : ''}
             <div class="bot-card-info">
-              <div class="bot-card-title">${esc(d.title || 'बिना शीर्षक')}</div>
+              <div class="bot-card-title">${esc(d.title || 'Untitled')}</div>
               ${metaBits.length ? `<div class="bot-card-meta">${esc(metaBits.join(' · '))}</div>` : ''}
               ${d.genre ? `<div class="bot-card-tags">${esc(d.genre)}</div>` : ''}
-              <div class="bot-card-type">${isSeries ? '📺 टीवी सीरीज़' + (usable.length ? ' · ' + usable.length + ' सीज़न' : '') : '🎬 फ़िल्म'}</div>
+              <div class="bot-card-type">${isSeries ? '📺 TV Series' + (usable.length ? ' · ' + usable.length + ' seasons' : '') : '🎬 Movie'}</div>
             </div>
           </div>
           ${desc ? `<p class="bot-card-desc">${esc(desc.slice(0, 260))}${desc.length > 260 ? '…' : ''}</p>` : ''}
           <div class="bot-card-actions">
-            <a class="btn btn-primary btn-small" href="#/watch/${esc(id)}?se=${se}&ep=${ep}">${ICON_PLAY} देखें</a>
-            <a class="btn btn-ghost btn-small" href="#/detail/${esc(id)}">ℹ️ विवरण</a>
-            ${trailer ? `<button class="btn btn-ghost btn-small" type="button" data-bot-preview="${esc(id)}">🎬 प्रीव्यू</button>` : ''}
+            <a class="btn btn-primary btn-small" href="#/watch/${esc(id)}?se=${se}&ep=${ep}">${ICON_PLAY} Play</a>
+            <a class="btn btn-ghost btn-small" href="#/detail/${esc(id)}">ℹ️ Details</a>
+            ${trailer ? `<button class="btn btn-ghost btn-small" type="button" data-bot-preview="${esc(id)}">🎬 Preview</button>` : ''}
           </div>
         </div>`;
       botUpdate(idx, card);
     } catch (err) {
-      botUpdate(idx, `❌ विवरण लोड नहीं हो सका: ${esc(err.message)}`);
+      botUpdate(idx, `❌ Detail failed: ${esc(err.message)}`);
     }
   }
 
   async function botPreview(id) {
-    const idx = botAppend('bot', '<span class="bot-typing">🎬 प्रीव्यू लोड हो रहा है…</span>');
+    const idx = botAppend('bot', '<span class="bot-typing">🎬 Preview load ho raha hai…</span>');
     try {
       const detailJson = await api('/api/detail', { id });
       const d = (detailJson && detailJson.data) || {};
       const url = genuineTrailerUrl(d);
       if (!url) {
-        botUpdate(idx, 'इस टाइटल का ऑफ़िशियल प्रीव्यू उपलब्ध नहीं है।');
+        botUpdate(idx, 'Is title ka official preview available nahi hai.');
         return;
       }
       const src = '/api/stream?url=' + encodeURIComponent(url) + '&ref=' + encodeURIComponent('https://moviebox01.com/');
       botUpdate(idx, `<div class="bot-preview">
-        <div class="bot-preview-title">🎬 ${esc(d.title || 'प्रीव्यू')} — प्रीव्यू</div>
+        <div class="bot-preview-title">🎬 ${esc(d.title || 'Preview')} — Preview</div>
         <video class="bot-video" controls playsinline preload="metadata" src="${esc(src)}"></video>
       </div>`);
     } catch (err) {
-      botUpdate(idx, `❌ प्रीव्यू विफल: ${esc(err.message)}`);
+      botUpdate(idx, `❌ Preview failed: ${esc(err.message)}`);
     }
   }
 
@@ -2310,7 +2310,7 @@
       updateNavActive(null);
       document.querySelectorAll('.nav-link[data-bot="1"]').forEach((link) => link.classList.add('active'));
       window.scrollTo({ top: 0, behavior: 'auto' });
-      setTitle('बॉट · SOMU MOVIE BOX');
+      setTitle('Bot · SOMU MOVIE BOX');
       renderBot();
       return;
     }

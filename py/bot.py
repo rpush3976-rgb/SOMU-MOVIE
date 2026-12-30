@@ -32,7 +32,7 @@ from mbox import (  # noqa: E402
 )
 
 MAX_PREVIEW_BYTES = 45 * 1024 * 1024
-TAB_NAMES = {1: 'होम', 2: 'फ़िल्में', 5: 'टीवी शो', 8: 'एनीमे', 23: 'किड्स'}
+TAB_NAMES = {1: 'Home', 2: 'Movies', 5: 'TV Shows', 8: 'Anime', 23: 'Kids'}
 MEDIA_HOST_SUFFIXES = ('.aoneroom.com', '.hakunaymatata.com', '.inmoviebox.com')
 LOCAL = (os.environ.get('LOCAL_API') or 'http://127.0.0.1:8090').rstrip('/')
 WATCHLIST_FILE = os.environ.get('TG_WATCHLIST_FILE') or '/tmp/opencode/tg_watchlist.json'
@@ -356,7 +356,7 @@ def subject_buttons(raw_list, limit=12):
         if not s:
             continue
         sid = s.get('subjectId') or s.get('id')
-        title = str(s.get('title') or 'बिना शीर्षक')
+        title = str(s.get('title') or 'Untitled')
         year = str(s.get('releaseDate') or '')[:4]
         icon = '📺' if int(s.get('subjectType') or 0) == 2 else '🎬'
         label = ('%s %s%s' % (icon, title, (' (%s)' % year) if year else ''))[:60]
@@ -369,33 +369,33 @@ def subject_buttons(raw_list, limit=12):
 def main_menu_keyboard():
     base = public_base()
     return {'inline_keyboard': [
-        [{'text': '🔍 खोजें', 'callback_data': 'm:search'}, {'text': '🔥 ट्रेंडिंग', 'callback_data': 'm:trending'}],
-        [{'text': '🎬 फ़िल्में', 'callback_data': 't:2'}, {'text': '📺 टीवी शो', 'callback_data': 't:5'}],
-        [{'text': '⭐ एनीमे', 'callback_data': 't:8'}, {'text': '🧒 किड्स', 'callback_data': 't:23'}],
-        [{'text': '🗂 कैटेगरी', 'callback_data': 'm:cats'}, {'text': '👁 वॉचलिस्ट', 'callback_data': 'm:watchlist'}],
-        [{'text': '🌐 वेब ऐप में देखें', 'web_app': {'url': base + '/#/home/1'}}],
+        [{'text': '🔍 Search', 'callback_data': 'm:search'}, {'text': '🔥 Trending', 'callback_data': 'm:trending'}],
+        [{'text': '🎬 Movies', 'callback_data': 't:2'}, {'text': '📺 TV Shows', 'callback_data': 't:5'}],
+        [{'text': '⭐ Anime', 'callback_data': 't:8'}, {'text': '🧒 Kids', 'callback_data': 't:23'}],
+        [{'text': '🗂 Categories', 'callback_data': 'm:cats'}, {'text': '👁 Watchlist', 'callback_data': 'm:watchlist'}],
+        [{'text': '🌐 Watch Online (Web App)', 'web_app': {'url': base + '/#/home/1'}}],
     ]}
 
 
 def welcome_text():
     return (
         '🎬 <b>SOMU MOVIE BOX</b>\n<i>WATCH • STREAM • ENJOY</i>\n\n'
-        '✅ <b>स्वागत है!</b>\n\n'
-        '🔍 <b>स्मार्ट खोज</b> — नाम लिखें, सीधा मिल जाएगा\n'
-        '📥 <b>HD डाउनलोड</b> — 480p · 720p · 1080p लिंक\n'
-        '▶️ <b>ऑनलाइन देखें</b> — बिना डाउनलोड, सीधा स्ट्रीम\n'
-        '🎞 <b>मल्टी ऑडियो</b> — हिंदी · English · तमिल · तेलुगु\n'
-        '🔥 <b>ट्रेंडिंग</b> · 🗂 <b>कैटेगरी</b> · 👁 <b>वॉचलिस्ट</b>\n\n'
-        '<b>तेज़ • फ्री • 24×7</b>\n👇 नीचे बटन से शुरू करें'
+        '✅ <b>Welcome!</b>\n\n'
+        '🔍 <b>Smart Search</b> — naam likho, seedha mil jayega\n'
+        '📥 <b>HD Download</b> — 480p · 720p · 1080p links\n'
+        '▶️ <b>Watch Online</b> — bina download, seedha stream\n'
+        '🎞 <b>Multi Audio</b> — Hindi · English · Tamil · Telugu\n'
+        '🔥 <b>Trending</b> · 🗂 <b>Categories</b> · 👁 <b>Watchlist</b>\n\n'
+        '<b>Fast • Free • 24×7</b>\n👇 Neeche buttons se shuru karo'
     )
 
 
 def help_text():
     return (
         '🎬 <b>SOMU MOVIE BOX</b>\n\n'
-        'मूवी/सीरीज़ का नाम लिखें → परिणाम → टाइटल पर टैप → विवरण + प्ले।\n\n'
-        'कमांड: /start · /menu · /trending · /search <i>नाम</i> · /help\n'
-        'वेब ऐप: नीचे मेन्यू का <b>🌐 वेब ऐप में देखें</b> बटन।'
+        'Movie/series ka naam likho → results → title par tap → details + play.\n\n'
+        'Commands: /start · /menu · /trending · /search <i>naam</i> · /help\n'
+        'Web app: niche menu ka <b>🌐 Watch Online</b> button.'
     )
 
 
@@ -435,11 +435,11 @@ def show_menu(chat_id, msg_id=None):
 
 
 def show_cats(chat_id, msg_id=None):
-    edit_or_send(chat_id, msg_id, '🗂 <b>कैटेगरी</b> — क्या देखना है?', {'inline_keyboard': [
-        [{'text': '🎬 फ़िल्में', 'callback_data': 't:2'}, {'text': '📺 टीवी शो', 'callback_data': 't:5'}],
-        [{'text': '⭐ एनीमे', 'callback_data': 't:8'}, {'text': '🧒 किड्स', 'callback_data': 't:23'}],
-        [{'text': '🔥 ट्रेंडिंग', 'callback_data': 'm:trending'}],
-        [{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}],
+    edit_or_send(chat_id, msg_id, '🗂 <b>Categories</b> — kya dekhna hai?', {'inline_keyboard': [
+        [{'text': '🎬 Movies', 'callback_data': 't:2'}, {'text': '📺 TV Shows', 'callback_data': 't:5'}],
+        [{'text': '⭐ Anime', 'callback_data': 't:8'}, {'text': '🧒 Kids', 'callback_data': 't:23'}],
+        [{'text': '🔥 Trending', 'callback_data': 'm:trending'}],
+        [{'text': '🏠 Menu', 'callback_data': 'm:menu'}],
     ]})
 
 
@@ -449,15 +449,15 @@ def show_tab(chat_id, msg_id, tab_id):
         rows = []
         for i, it in enumerate(items):
             if isinstance(it, dict) and (it.get('subjects') or []):
-                label = ('📂 ' + str(it.get('title') or 'सूची').strip())[:60]
+                label = ('📂 ' + str(it.get('title') or 'Row').strip())[:60]
                 rows.append([{'text': label, 'callback_data': 'r:%s:%s' % (tab_id, i)}])
         rows = rows[:11]
-        rows.append([{'text': '🔙 कैटेगरी', 'callback_data': 'm:cats'}, {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-        label = TAB_NAMES.get(tab_id, 'टैब %s' % tab_id)
-        edit_or_send(chat_id, msg_id, '🗂 <b>%s</b> — कैटेगरी चुनें:' % esc_html(label), {'inline_keyboard': rows})
+        rows.append([{'text': '🔙 Categories', 'callback_data': 'm:cats'}, {'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+        label = TAB_NAMES.get(tab_id, 'Tab %s' % tab_id)
+        edit_or_send(chat_id, msg_id, '🗂 <b>%s</b> — category chuno:' % esc_html(label), {'inline_keyboard': rows})
     except Exception as e:
-        edit_or_send(chat_id, msg_id, '❌ कैटेगरी लोड नहीं हो सकीं: ' + esc_html(e), {
-            'inline_keyboard': [[{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}]],
+        edit_or_send(chat_id, msg_id, '❌ Categories load fail: ' + esc_html(e), {
+            'inline_keyboard': [[{'text': '🏠 Menu', 'callback_data': 'm:menu'}]],
         })
 
 
@@ -466,18 +466,18 @@ def show_row(chat_id, msg_id, tab_id, idx):
         items = home_rows(tab_id)
         row = items[idx] if 0 <= idx < len(items) else None
         if not row or not (row.get('subjects') or []):
-            edit_or_send(chat_id, msg_id, '😕 इस कैटेगरी में कुछ नहीं मिला।', {'inline_keyboard': [[
-                {'text': '🔙 वापस', 'callback_data': 't:%s' % tab_id},
-                {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'},
+            edit_or_send(chat_id, msg_id, '😕 Is category me kuch nahi mila.', {'inline_keyboard': [[
+                {'text': '🔙 Back', 'callback_data': 't:%s' % tab_id},
+                {'text': '🏠 Menu', 'callback_data': 'm:menu'},
             ]]})
             return
         rows = subject_buttons(row.get('subjects'), 12)
-        rows.append([{'text': '🔙 वापस', 'callback_data': 't:%s' % tab_id}, {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-        edit_or_send(chat_id, msg_id, '📂 <b>%s</b>\nविवरण + प्ले के लिए टैप करें:' % esc_html(str(row.get('title') or '').strip()),
+        rows.append([{'text': '🔙 Back', 'callback_data': 't:%s' % tab_id}, {'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+        edit_or_send(chat_id, msg_id, '📂 <b>%s</b>\nTap to open details + play:' % esc_html(str(row.get('title') or '').strip()),
                      {'inline_keyboard': rows})
     except Exception as e:
-        edit_or_send(chat_id, msg_id, '❌ लोड नहीं हो सका: ' + esc_html(e), {
-            'inline_keyboard': [[{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}]],
+        edit_or_send(chat_id, msg_id, '❌ Load fail: ' + esc_html(e), {
+            'inline_keyboard': [[{'text': '🏠 Menu', 'callback_data': 'm:menu'}]],
         })
 
 
@@ -494,12 +494,12 @@ def show_trending(chat_id, msg_id=None):
             row = with_subs[0]
         subs = row.get('subjects') if row else []
         rows = subject_buttons(subs, 12)
-        rows.append([{'text': '🔍 नई खोज', 'callback_data': 'm:search'}, {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-        edit_or_send(chat_id, msg_id, '🔥 <b>%s</b>' % esc_html(str((row or {}).get('title') or 'ट्रेंडिंग').strip()),
+        rows.append([{'text': '🔍 New Search', 'callback_data': 'm:search'}, {'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+        edit_or_send(chat_id, msg_id, '🔥 <b>%s</b>' % esc_html(str((row or {}).get('title') or 'Trending').strip()),
                      {'inline_keyboard': rows})
     except Exception as e:
-        edit_or_send(chat_id, msg_id, '❌ ट्रेंडिंग लोड नहीं हो सकी: ' + esc_html(e), {
-            'inline_keyboard': [[{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}]],
+        edit_or_send(chat_id, msg_id, '❌ Trending load fail: ' + esc_html(e), {
+            'inline_keyboard': [[{'text': '🏠 Menu', 'callback_data': 'm:menu'}]],
         })
 
 
@@ -507,15 +507,15 @@ def show_watchlist(chat_id, msg_id=None):
     lst = watchlist_of(chat_id)
     if not lst:
         edit_or_send(chat_id, msg_id,
-                     '👁 <b>वॉचलिस्ट</b>\n\nअभी खाली है — किसी टाइटल का विवरण खोलें और ➕ वॉचलिस्ट दबाएँ।',
-                     {'inline_keyboard': [[{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}]]})
+                     '👁 <b>Watchlist</b>\n\nAbhi khali hai — kisi title ka detail kholo aur ➕ Watchlist dabao.',
+                     {'inline_keyboard': [[{'text': '🏠 Menu', 'callback_data': 'm:menu'}]]})
         return
     rows = []
     for x in lst:
         label = ('🎬 ' + str(x.get('title') or x.get('id')))[:60]
         rows.append([{'text': label, 'callback_data': 'd:%s' % x.get('id')}])
-    rows.append([{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-    edit_or_send(chat_id, msg_id, '👁 <b>वॉचलिस्ट</b> — खोलने के लिए टैप करें:', {'inline_keyboard': rows})
+    rows.append([{'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+    edit_or_send(chat_id, msg_id, '👁 <b>Watchlist</b> — tap to open:', {'inline_keyboard': rows})
 
 
 # ---------------------------------------------------------------- flows
@@ -524,14 +524,14 @@ def on_search(chat_id, q):
     try:
         items = search_items(q)
     except Exception as e:
-        _send(chat_id, '❌ खोज विफल: ' + esc_html(e))
+        _send(chat_id, '❌ Search fail: ' + esc_html(e))
         return
     if not items:
-        _send(chat_id, '😕 "<b>%s</b>" के लिए कुछ नहीं मिला।\nदूसरा नाम आज़माएँ या /start दबाएँ।' % esc_html(q))
+        _send(chat_id, '😕 Kuch nahi mila "<b>%s</b>" ke liye.\nDoosra naam try karo ya /start dabao.' % esc_html(q))
         return
     rows = subject_buttons(items, 8)
-    rows.append([{'text': '🔍 नई खोज', 'callback_data': 'm:search'}, {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-    _send(chat_id, '🔍 <b>%s</b> — परिणाम:\nकिसी टाइटल पर टैप करें (विवरण + प्ले)।' % esc_html(q),
+    rows.append([{'text': '🔍 New Search', 'callback_data': 'm:search'}, {'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+    _send(chat_id, '🔍 <b>%s</b> — results:\nKisi title par tap karo (details + play).' % esc_html(q),
           {'inline_keyboard': rows})
 
 
@@ -578,7 +578,7 @@ def on_detail(chat_id, subject_id):
     try:
         d, seasons = get_detail(subject_id)
     except Exception as e:
-        _send(chat_id, '❌ विवरण लोड नहीं हो सका: ' + esc_html(e))
+        _send(chat_id, '❌ Detail fail: ' + esc_html(e))
         return
 
     usable = [s for s in (seasons or []) if isinstance(s, dict) and int(s.get('maxEp') or 0) > 0]
@@ -597,12 +597,12 @@ def on_detail(chat_id, subject_id):
         str(d.get('contentRating') or ''),
     ] if x])
     desc = re.sub(r'\s+', ' ', str(d.get('description') or '')).strip()[:330]
-    lines = ['<b>%s</b>' % esc_html(d.get('title') or 'बिना शीर्षक')]
+    lines = ['<b>%s</b>' % esc_html(d.get('title') or 'Untitled')]
     if metas:
         lines.append(metas)
     if d.get('genre'):
         lines.append('🏷 ' + esc_html(d.get('genre')))
-    lines.append(('📺 टीवी सीरीज़' + (' · %d सीज़न' % len(usable) if usable else '')) if is_series else '🎬 फ़िल्म')
+    lines.append(('📺 TV Series' + (' · %d seasons' % len(usable) if usable else '')) if is_series else '🎬 Movie')
     if desc:
         lines.append('')
         lines.append(esc_html(desc))
@@ -612,11 +612,11 @@ def on_detail(chat_id, subject_id):
     trailer_url = genuine_trailer(d)
     rows = []
     if trailer_url:
-        rows.append([{'text': '🎬 प्रीव्यू', 'callback_data': 'p:%s' % subject_id}])
-    rows.append([{'text': '▶️ ऑनलाइन देखें', 'web_app': {'url': watch_url}}])
-    rows.append([{'text': '📥 डाउनलोड / क्वालिटी', 'callback_data': 'dl:%s' % subject_id},
-                 {'text': '➕ वॉचलिस्ट', 'callback_data': 'wl:%s' % subject_id}])
-    rows.append([{'text': '🔍 नई खोज', 'callback_data': 'm:search'}, {'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
+        rows.append([{'text': '🎬 Preview', 'callback_data': 'p:%s' % subject_id}])
+    rows.append([{'text': '▶️ Watch Online', 'web_app': {'url': watch_url}}])
+    rows.append([{'text': '📥 Download / Quality', 'callback_data': 'dl:%s' % subject_id},
+                 {'text': '➕ Watchlist', 'callback_data': 'wl:%s' % subject_id}])
+    rows.append([{'text': '🔍 New Search', 'callback_data': 'm:search'}, {'text': '🏠 Menu', 'callback_data': 'm:menu'}])
     markup = {'inline_keyboard': rows}
 
     cover = d.get('cover')
@@ -651,14 +651,14 @@ def on_preview(chat_id, subject_id):
     try:
         d = (client().detail(subject_id) or {}).get('data') or {}
     except Exception as e:
-        _send(chat_id, '❌ प्रीव्यू विफल: ' + esc_html(e))
+        _send(chat_id, '❌ Preview fail: ' + esc_html(e))
         return
     url = genuine_trailer(d)
     if not url:
-        _send(chat_id, 'इस टाइटल का ऑफ़िशियल प्रीव्यू उपलब्ध नहीं है।')
+        _send(chat_id, 'Is title ka official preview available nahi hai.')
         return
     if not _media_allowed(url):
-        _send(chat_id, 'प्रीव्यू URL अनुमत होस्ट का नहीं है।')
+        _send(chat_id, 'Preview URL allowed host nahi hai.')
         return
     try:
         r = request_buffer(url, method='GET', headers={
@@ -679,7 +679,7 @@ def on_preview(chat_id, subject_id):
             'supports_streaming': 'true',
         }, 'video', buf, 'preview.mp4', 'video/mp4')
     except Exception as e:
-        _send(chat_id, '❌ प्रीव्यू भेजने में दिक्कत: ' + esc_html(e))
+        _send(chat_id, '❌ Preview bhejne me dikkat: ' + esc_html(e))
 
 
 def on_download(chat_id, subject_id):
@@ -695,7 +695,7 @@ def on_download(chat_id, subject_id):
             ep = 1
         streams, referer = play_info(subject_id, se, ep)
         if not streams:
-            _send(chat_id, '❌ इस एपिसोड के लिए कोई स्ट्रीम नहीं मिली।')
+            _send(chat_id, '❌ Is episode ke liye koi stream nahi mila.')
             return
         base = public_base()
         rows = []
@@ -710,12 +710,12 @@ def on_download(chat_id, subject_id):
                 base, urllib.parse.quote(str(s.get('url') or ''), safe=''),
                 urllib.parse.quote(referer, safe=''))
             rows.append([{'text': ('📥 ' + label)[:60], 'url': url}])
-        rows.append([{'text': '🏠 मेन्यू', 'callback_data': 'm:menu'}])
-        title = str(d.get('title') or 'टाइटल') + ((' · S%s E%s' % (se, ep)) if (is_series and usable) else '')
-        _send(chat_id, '📥 <b>%s</b>\nक्वालिटी लिंक (टैप करके स्ट्रीम/डाउनलोड करें):' % esc_html(title),
+        rows.append([{'text': '🏠 Menu', 'callback_data': 'm:menu'}])
+        title = str(d.get('title') or 'Title') + ((' · S%s E%s' % (se, ep)) if (is_series and usable) else '')
+        _send(chat_id, '📥 <b>%s</b>\nQuality links (tap karke stream/download karo):' % esc_html(title),
               {'inline_keyboard': rows})
     except Exception as e:
-        _send(chat_id, '❌ डाउनलोड लिंक लोड नहीं हो सके: ' + esc_html(e))
+        _send(chat_id, '❌ Download links fail: ' + esc_html(e))
 
 
 def on_watchlist_add(chat_id, subject_id):
@@ -745,7 +745,7 @@ def handle_update(upd):
         if text.startswith('/search'):
             q = text[7:].strip()
             if not q:
-                return _send(chat_id, '🔍 मूवी या सीरीज़ का नाम लिखें — जैसे /search Avatar')
+                return _send(chat_id, '🔍 Movie ya series ka naam likho — jaise /search Avatar')
             return on_search(chat_id, q)
         return on_search(chat_id, text[:120])
 
@@ -763,7 +763,7 @@ def handle_update(upd):
                 on_watchlist_add(chat_id, parts[1])
             except Exception:
                 pass
-            toast_text = '✅ वॉचलिस्ट में जुड़ गया'
+            toast_text = '✅ Watchlist me add ho gaya'
         try:
             tg_call('answerCallbackQuery', {'callback_query_id': cq.get('id'), 'text': toast_text})
         except Exception:
@@ -775,7 +775,7 @@ def handle_update(upd):
             if sub == 'menu':
                 return show_menu(chat_id, msg_id)
             if sub == 'search':
-                return _send(chat_id, '🔍 मूवी या सीरीज़ का नाम लिखें…')
+                return _send(chat_id, '🔍 Movie ya series ka naam likho…')
             if sub == 'trending':
                 return show_trending(chat_id, msg_id)
             if sub == 'cats':
@@ -812,11 +812,11 @@ def poll_forever(log=print):
     log('[bot] @%s ready (public %s)' % (username, public_base()))
     try:
         tg_call('setMyCommands', {'commands': [
-            {'command': 'start', 'description': 'शुरू करें / मुख्य मेन्यू'},
-            {'command': 'search', 'description': 'फ़िल्में और सीरीज़ खोजें'},
-            {'command': 'trending', 'description': 'अभी ट्रेंडिंग'},
-            {'command': 'menu', 'description': 'मुख्य मेन्यू'},
-            {'command': 'help', 'description': 'मदद'},
+            {'command': 'start', 'description': 'Start / Main menu'},
+            {'command': 'search', 'description': 'Search movies & series'},
+            {'command': 'trending', 'description': 'Trending now'},
+            {'command': 'menu', 'description': 'Main menu'},
+            {'command': 'help', 'description': 'Help'},
         ]})
     except Exception:
         pass
