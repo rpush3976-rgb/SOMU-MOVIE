@@ -1066,6 +1066,8 @@
       try { state.playerCleanup(); } catch (_) {}
       state.playerCleanup = null;
     }
+    document.documentElement.classList.remove('player-fullscreen-open');
+    document.body.classList.remove('player-fullscreen-open');
     const video = document.getElementById('player');
     if (video) {
       try {
@@ -1327,6 +1329,8 @@
     let speedIndex = 0;
     let lastVolume = 1;
     let shortsFsTried = false;
+    let pseudoFullscreen = false;
+    let lastFsActive = false;
 
     if (pipBtn && !(document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function')) {
       pipBtn.hidden = true;
@@ -1349,32 +1353,101 @@
       return document.fullscreenElement || document.webkitFullscreenElement || null;
     }
 
-    function isPlayerFullscreen() {
+    function isNativeFullscreen() {
       return !!wrap && fullscreenElement() === wrap;
+    }
+
+    function isPlayerFullscreen() {
+      return !!wrap && (pseudoFullscreen || isNativeFullscreen());
+    }
+
+    function tgWebApp() {
+      try { return (window.Telegram && window.Telegram.WebApp) || null; } catch (_) { return null; }
+    }
+
+    function onBackButton() {
+      if (isPlayerFullscreen()) exitFullscreen();
+    }
+
+    // Telegram Mini Apps on Android often reject/ignore the HTML Fullscreen API.
+    // CSS `.is-fullscreen` is the guaranteed full-viewport fallback; when the
+    // Telegram SDK supports it we also expand the whole Mini App to fullscreen.
+    function setTelegramFullscreen(active) {
+      const tgApp = tgWebApp();
+      if (!tgApp) return;
+      try {
+        if (active) {
+          if (typeof tgApp.requestFullscreen === 'function' && !tgApp.isFullscreen) {
+            const r = tgApp.requestFullscreen();
+            if (r && typeof r.catch === 'function') r.catch(() => {});
+          }
+          if (typeof tgApp.disableVerticalSwipes === 'function') tgApp.disableVerticalSwipes();
+          if (tgApp.BackButton) {
+            if (typeof tgApp.BackButton.show === 'function') tgApp.BackButton.show();
+            if (typeof tgApp.BackButton.onClick === 'function') tgApp.BackButton.onClick(onBackButton);
+          }
+        } else {
+          if (tgApp.BackButton) {
+            if (typeof tgApp.BackButton.offClick === 'function') tgApp.BackButton.offClick(onBackButton);
+            if (typeof tgApp.BackButton.hide === 'function') tgApp.BackButton.hide();
+          }
+          if (typeof tgApp.enableVerticalSwipes === 'function') tgApp.enableVerticalSwipes();
+          if (tgApp.isFullscreen && typeof tgApp.exitFullscreen === 'function') {
+            const r = tgApp.exitFullscreen();
+            if (r && typeof r.catch === 'function') r.catch(() => {});
+          }
+        }
+      } catch (_) {}
+    }
+
+    function lockFullscreenClasses() {
+      if (wrap) wrap.classList.add('is-fullscreen');
+      document.documentElement.classList.add('player-fullscreen-open');
+      document.body.classList.add('player-fullscreen-open');
+    }
+
+    function unlockFullscreenClasses() {
+      pseudoFullscreen = false;
+      if (wrap) wrap.classList.remove('is-fullscreen');
+      document.documentElement.classList.remove('player-fullscreen-open');
+      document.body.classList.remove('player-fullscreen-open');
     }
 
     function requestFullscreen() {
       if (!wrap) return;
+      // Apply the CSS full-viewport mode immediately, then layer native
+      // fullscreen / Telegram fullscreen on top when the host allows it.
+      pseudoFullscreen = true;
+      lockFullscreenClasses();
+      syncFullscreenUi();
       const fn = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
-      if (fn) {
+      if (fn && !isNativeFullscreen()) {
         try {
           const result = fn.call(wrap);
           if (result && typeof result.catch === 'function') result.catch(() => {});
-          return;
         } catch (_) {}
-      }
-      if (typeof video.webkitEnterFullscreen === 'function') {
+      } else if (!fn && !isNativeFullscreen() && typeof video.webkitEnterFullscreen === 'function') {
         try { video.webkitEnterFullscreen(); } catch (_) {}
       }
+      showUi();
+      scheduleIdle();
     }
 
     function exitFullscreen() {
+      const wasNative = isNativeFullscreen();
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
-      if (!exit) return;
-      try {
-        const result = exit.call(document);
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-      } catch (_) {}
+      // Clear the fallback classes before calling the native API so its
+      // synchronous fullscreenchange handler does not re-enter exitFullscreen.
+      unlockFullscreenClasses();
+      if (wasNative && exit) {
+        try {
+          const result = exit.call(document);
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch (_) {}
+      }
+      syncFullscreenUi();
+      showUi();
+      scheduleIdle();
     }
 
     function toggleFullscreen() {
@@ -1386,6 +1459,10 @@
       if (!wrap) return;
       const active = isPlayerFullscreen();
       wrap.classList.toggle('is-fullscreen', active);
+      if (active !== lastFsActive) {
+        lastFsActive = active;
+        setTelegramFullscreen(active);
+      }
       wrap.querySelectorAll('[data-player="fullscreen"]').forEach((button) => {
         button.setAttribute('aria-label', active ? 'Exit full screen' : 'Full screen');
         button.setAttribute('title', active ? 'Exit full screen' : 'Full screen');
@@ -1781,6 +1858,13 @@
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (!state.currentRoute || state.currentRoute.name !== 'watch') return;
       const key = event.key;
+      if (key === 'Escape') {
+        if (isPlayerFullscreen()) {
+          event.preventDefault();
+          exitFullscreen();
+        }
+        return;
+      }
       if (key === ' ' || key === 'k' || key === 'K') {
         event.preventDefault();
         togglePlay();
@@ -1816,6 +1900,12 @@
         document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
         return;
       }
+      // Native fullscreen exited (e.g. Android back gesture) while CSS fallback
+      // was active: exit the whole player fullscreen state too.
+      if (!fullscreenElement() && pseudoFullscreen) {
+        exitFullscreen();
+        return;
+      }
       syncFullscreenUi();
       showUi();
       scheduleIdle();
@@ -1828,6 +1918,11 @@
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      unlockFullscreenClasses();
+      if (lastFsActive) {
+        lastFsActive = false;
+        setTelegramFullscreen(false);
+      }
     };
 
     syncTime();

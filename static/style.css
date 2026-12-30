@@ -1930,32 +1930,63 @@ img.img-failed { opacity: 0 !important; }
 .player-wrap.is-portrait .player-skip,
 .player-wrap.is-portrait .player-vol-wrap { display: none; }
 
-.player-wrap:fullscreen,
-.player-wrap:-webkit-full-screen {
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-  aspect-ratio: auto !important;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: #000;
+html.player-fullscreen-open,
+body.player-fullscreen-open {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  height: 100%;
 }
 
+/* CSS fallback fullscreen: works even when Telegram WebView blocks the native
+   Fullscreen API. `.is-fullscreen` is applied by app.js for both paths. */
+.player-wrap.is-fullscreen,
+.player-wrap:fullscreen,
+.player-wrap:-webkit-full-screen {
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  inset: 0 !important;
+  z-index: 99999 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+  box-shadow: none !important;
+}
+
+.player-wrap.is-fullscreen video,
 .player-wrap:fullscreen video,
 .player-wrap:-webkit-full-screen video {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
 }
 
+.player-wrap.is-fullscreen .player-top,
 .player-wrap:fullscreen .player-top,
-.player-wrap:-webkit-full-screen .player-top { padding: 22px 28px 0; }
+.player-wrap:-webkit-full-screen .player-top {
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 0;
+}
 
+.player-wrap.is-fullscreen .player-bottom,
 .player-wrap:fullscreen .player-bottom,
-.player-wrap:-webkit-full-screen .player-bottom { padding: 0 28px 22px; }
+.player-wrap:-webkit-full-screen .player-bottom {
+  padding: 0 18px calc(14px + env(safe-area-inset-bottom, 0px));
+}
 
+.player-wrap.is-fullscreen.is-idle,
 .player-wrap:fullscreen.is-idle,
 .player-wrap:-webkit-full-screen.is-idle { cursor: none; }
 
