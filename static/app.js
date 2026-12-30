@@ -1014,6 +1014,21 @@
       .sort((a, b) => b.resolution - a.resolution);
   }
 
+  // MovieBox serves a 23s "This version will be discontinued soon" notice clip
+  // as a fallback stream when the play request is stale/rejected. Never leave
+  // that notice playing: detect it and fetch fresh full-quality sources once.
+  function isUpgradeNoticeStream(stream, video) {
+    if (!stream) return false;
+    const url = String(stream.url || '');
+    if (url.includes('80da52722ee7de7a4303290af6783424')) return true;
+    const size = Number(stream.size) || 0;
+    if (size === 824720) return true;
+    const dur = video ? Number(video.duration) : 0;
+    const w = state.watch;
+    return !!(w && w.streams && w.streams.length === 1 && !stream.resolution
+      && Number.isFinite(dur) && dur > 0 && dur <= 35 && size > 0 && size < 2000000);
+  }
+
   function streamInfoHtml(w) {
     const stream = w.streams[w.index];
     if (!stream) return '';
@@ -1835,6 +1850,15 @@
     video.addEventListener('loadeddata', () => {
       const w = state.watch;
       if (w && !w.errorShown) hidePlayerOverlay();
+    });
+    video.addEventListener('loadedmetadata', () => {
+      const w = state.watch;
+      if (!w || w.promoRefreshTried) return;
+      const stream = w.streams[w.index];
+      if (isUpgradeNoticeStream(stream, video)) {
+        w.promoRefreshTried = true;
+        refreshWatchSources();
+      }
     });
 
     const qualityChips = document.getElementById('quality-chips');
