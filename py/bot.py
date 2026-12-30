@@ -79,15 +79,27 @@ def _token_file():
     return ''
 
 
+_REAL_TOKEN_RE = re.compile(r'^\d{8,12}:[A-Za-z0-9_-]{30,40}$')
+
+
 # ---------------------------------------------------------------- token/config
 def get_token():
     global _TOKEN_CACHE
     env_t = (os.environ.get('TELEGRAM_BOT_TOKEN') or '').strip()
-    if env_t and not env_t.startswith(_DEAD_TOKEN_PREFIXES):
+    # Fake tokens (e.g. TEST_TOKEN in local e2e harnesses) keep priority.
+    if env_t and not env_t.startswith(_DEAD_TOKEN_PREFIXES) and not _REAL_TOKEN_RE.match(env_t):
         return env_t
-    if _TOKEN_CACHE:
+    if _TOKEN_CACHE and _REAL_TOKEN_RE.match(_TOKEN_CACHE):
         return _TOKEN_CACHE
     t = _token_file()
+    if t and _REAL_TOKEN_RE.match(t):
+        # A real token committed in telegram-token.txt is the source of truth.
+        # This prevents a stale/other bot token left in host env vars (Render
+        # dashboard etc.) from overriding the latest token.
+        _TOKEN_CACHE = t
+        return t
+    if env_t and not env_t.startswith(_DEAD_TOKEN_PREFIXES):
+        return env_t
     if t:
         _TOKEN_CACHE = t
         return t
