@@ -305,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if pathname == '/health':
-                payload = {'ok': True, 'service': 'somu-movie-box'}
+                payload = {'ok': True, 'service': 'somu-movie-box', 'release': '2026-12-30.2'}
                 try:
                     import bot as _bot
                     st = _bot.get_status()
