@@ -736,7 +736,7 @@ def handle_update(upd):
         text = (m.get('text') or '').strip()
         if not chat_id or not text:
             return
-        if text in ('/start', '/menu'):
+        if text == '/menu' or text.startswith('/start'):
             return show_menu(chat_id, None)
         if text == '/help':
             return _send(chat_id, help_text())
