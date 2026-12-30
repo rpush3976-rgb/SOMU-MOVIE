@@ -543,7 +543,10 @@ class MovieBoxClient(object):
         token, _host_idx = self.ensure_token(False)
         if not detail_path:
             detail_path = base62_detail_path(subject_id)
+        # seep=all + x-fetch-thief1 are REQUIRED: without them the H5 play endpoint
+        # only returns the 23s "old version discontinued" notice clip.
         q = urllib.parse.urlencode([
+            ('seep', 'all'),
             ('subjectId', str(subject_id)),
             ('se', str(int(se or 0))),
             ('ep', str(int(ep or 0))),
@@ -552,7 +555,7 @@ class MovieBoxClient(object):
             ('supportCodecs[hevc]', '1'),
             ('supportCodecs[h264]', '1'),
         ])
-        page_url = DETAIL_SITE + '/detail/' + detail_path
+        page_url = DETAIL_SITE + '/movies/' + detail_path + '?id=' + urllib.parse.quote(str(subject_id), safe='')
         last = None
         for host in WEB_HOSTS:
             url = 'https://' + host + '/wefeed-h5api-bff/subject/play?' + q
@@ -574,10 +577,12 @@ class MovieBoxClient(object):
                 'x-u-aid': uuid_v4(),
                 'x-vip-restrict': '0',
                 'Authorization': 'Bearer ' + token,
-                # These two values end with a NON-BREAKING SPACE (U+00A0), exactly
-                # like the Android client. A normal space returns only preview streams.
+                # These values end with a NON-BREAKING SPACE (U+00A0), exactly like
+                # the MovieBox H5 web player sends them. A normal space, or a missing
+                # x-fetch-thief1, returns only the 23s upgrade-notice preview clip.
                 'x-fetc-url': 'h5sec\u00a0',
                 'x-fetch-thief': 'everyday\u00a0',
+                'x-fetch-thief1': 'everyday1\u00a0',
             }
             try:
                 status, resp = self.curl_json('GET', url, h, None, 15)
