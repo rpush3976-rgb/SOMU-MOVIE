@@ -45,6 +45,18 @@ including datacenter IPs. Always pick a host/region in India or Singapore.
 `npx vercel login` + `npx vercel --prod --yes`, set `TELEGRAM_BOT_TOKEN`, then run
 `./set-webhook.sh https://<project>.vercel.app`. Details in [Deploy to Vercel](#deploy-to-vercel).
 
+### Option D — Northflank Sandbox (free, always-on, Singapore/Delhi) — Render alternative
+
+Northflank's Developer Sandbox is free within a $20/month resource cap, **never sleeps**, and
+supports **Asia Southeast (Singapore)** and **Asia South (Delhi)** regions. It builds directly from
+this repo's `Dockerfile` and runs the web app + Telegram bot in one service.
+
+- Requires a **valid payment method for verification** (usage inside the Sandbox cap is not charged).
+- Use plan **`nf-compute-20`** (0.2 vCPU / 512 MB, $5.40/month inside the cap), port **8090** HTTP
+  public, health check `/api/health`, and set `TELEGRAM_BOT_TOKEN` + `PUBLIC_URL`.
+- Step-by-step dashboard and CLI instructions: [`NORTHFLANK_DEPLOY.md`](NORTHFLANK_DEPLOY.md).
+- Ready CLI service definition: [`northflank-service.json`](northflank-service.json).
+
 ### Option A — Render (free, Python, Singapore) — recommended for the bot
 
 `render.yaml` is a ready Blueprint that runs the web app **and** the Telegram bot in one Python
@@ -60,12 +72,14 @@ service (`python py/app.py`), region **singapore**, plan **free**, no card neede
 Free-plan notes: the service sleeps after 15 minutes without inbound traffic, and one always-on
 service fits inside the 750 free instance-hours/month. `py/app.py` automatically sends a keep-alive
 request to itself every 10 minutes when `RENDER_EXTERNAL_URL` is present (Render sets it), so it does
-not fall asleep. Free outbound bandwidth is 5 GB/month — heavy 1080p watching can use it up.
+not fall asleep. Free outbound bandwidth is 5 GB/month, but video bytes now go through the Vercel
+relay and posters load directly from the image CDN, so Render only carries small gzipped API JSON
+and bot text — normal watching no longer uses up the 5 GB quota.
 
 ### Option B — any Mumbai / Singapore VPS or container host
 
-Works on Railway, Koyeb, Fly.io (Mumbai `bom`), DigitalOcean Bangalore, Oracle Cloud Always Free
-(Mumbai), Hostinger VPS India, or any Docker host:
+Works on Northflank (Singapore / Delhi), Railway, Fly.io (Mumbai `bom`), DigitalOcean Bangalore,
+Oracle Cloud Always Free (Mumbai), Hostinger VPS India, or any Docker host:
 
 ```bash
 docker build -t somu-movie-box .
@@ -83,7 +97,8 @@ Environment variables (Python / Docker):
 | --- | --- |
 | `PORT` / `HOST` | Listen port / bind address (`0.0.0.0` automatically when `PORT` is set) |
 | `TELEGRAM_BOT_TOKEN` | Enables the Telegram bot. Also read from `telegram-token.txt` or `/tmp/opencode/tg_token.txt` |
-| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel) |
+| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel; **set manually on Northflank / VPS**) |
+| `STREAM_RELAY_URL` | Video relay base URL (default `https://somu-moviebox.vercel.app`; set `off` to use this host's own `/api/stream`) |
 | `RENDER_EXTERNAL_URL` | Set by Render; enables the 10-minute self keep-alive ping |
 | `TELEGRAM_WEBHOOK=1` | Do not start long polling; use `POST /api/telegram` as webhook instead |
 | `SOMU_DISABLE_BOT=1` | Run only the web server |
