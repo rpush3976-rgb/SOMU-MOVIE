@@ -68,6 +68,9 @@ availability). It deploys Python straight from GitHub and gives an HTTPS `*.go.a
 - Runtime **Python 3.12** (autodetection may pick Node because of `package.json`), start command
   `python py/app.py`, variables `TELEGRAM_BOT_TOKEN`, `PUBLIC_URL`, `STREAM_RELAY_URL`; health path
   `/api/health`.
+- Dedicated Altare-ready public repo: **`rpush3976-rgb/SOMU-MOVIE-ALTARE`** (Python only, no
+  `package.json`, so Altare auto-detects Python). Paste that `owner/name` into **"Or deploy any
+  public repository"**.
 - Step-by-step guide: [`ALTARE_DEPLOY.md`](ALTARE_DEPLOY.md).
 
 ### Option A — Render (free, Python, Singapore) — recommended for the bot
