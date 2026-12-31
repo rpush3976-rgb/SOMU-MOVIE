@@ -113,7 +113,7 @@ Environment variables (Python / Docker):
 | --- | --- |
 | `PORT` / `HOST` | Listen port / bind address (`0.0.0.0` automatically when `PORT` is set) |
 | `TELEGRAM_BOT_TOKEN` | Enables the Telegram bot. Also read from `telegram-token.txt` or `/tmp/opencode/tg_token.txt` |
-| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel; **set manually on Northflank / Altare / VPS**) |
+| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Altare (`ALTARE_URL`) / Render / Vercel / tunnel; **set manually on Northflank / VPS**) |
 | `STREAM_RELAY_URL` | Video relay base URL (default `https://somu-moviebox.vercel.app`; set `off` to use this host's own `/api/stream`) |
 | `RENDER_EXTERNAL_URL` | Set by Render; enables the 10-minute self keep-alive ping |
 | `TELEGRAM_WEBHOOK=1` | Do not start long polling; use `POST /api/telegram` as webhook instead |
@@ -181,7 +181,7 @@ Environment variables (Vercel → Settings → Environment Variables, optional):
 | `MOVIEBOX_ALLOW_ANY_STREAM_HOST` | unset | `1` disables the video/subtitle CDN host allow-list |
 | `MOVIEBOX_PROXY` | unset | Outbound HTTP/SOCKS proxy if the hosting IP is blocked upstream |
 | `TELEGRAM_BOT_TOKEN` | unset | Enables `POST /api/telegram` webhook handling |
-| `PUBLIC_URL` | auto | Public origin for Web App / stream buttons (auto on Vercel/Render/tunnel) |
+| `PUBLIC_URL` | auto | Public origin for Web App / stream buttons (auto on Altare (`ALTARE_URL`) / Vercel / Render / tunnel) |
 
 > If the API starts returning `visitor-login HTTP 403` ("Service not available in current region"),
 > the function is running in a blocked region. Keep `"regions": ["bom1"]` (Mumbai — India and
