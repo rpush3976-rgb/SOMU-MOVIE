@@ -6,6 +6,7 @@ Serves the SPA + all /api/* routes. Run directly:
     python3 py/server.py            # 127.0.0.1:8090
     PORT=10000 python3 py/server.py # 0.0.0.0 (Render/Railway/Koyeb style)
 """
+import gzip
 import json
 import os
 import re
@@ -34,6 +35,7 @@ from mbox import (  # noqa: E402
 ROOT = os.path.dirname(HERE)  # repo root (index.html, static/, logo.png)
 STREAM_HOST_SUFFIXES = ['.aoneroom.com', '.hakunaymatata.com', '.inmoviebox.com']
 IMAGE_HOST_SUFFIXES = ['.aoneroom.com']
+DEFAULT_STREAM_RELAY = 'https://somu-moviebox.vercel.app'
 
 MIME = {
     '.html': 'text/html; charset=utf-8',
@@ -242,9 +244,16 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             self.close_connection = True
 
+    def _accepts_gzip(self):
+        return 'gzip' in str(self.headers.get('Accept-Encoding') or '').lower()
+
     def send_json(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-        self._send_bytes(status, 'application/json; charset=utf-8', body)
+        extra = None
+        if len(body) >= 512 and self._accepts_gzip():
+            body = gzip.compress(body, compresslevel=5)
+            extra = {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'}
+        self._send_bytes(status, 'application/json; charset=utf-8', body, extra=extra)
 
     def err_json(self, msg, status=502):
         self.send_json({'error': msg}, status)
@@ -305,7 +314,9 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             if pathname == '/health':
-                payload = {'ok': True, 'service': 'somu-movie-box', 'release': '2026-12-30.5'}
+                relay = (os.environ.get('STREAM_RELAY_URL') or DEFAULT_STREAM_RELAY).strip().rstrip('/')
+                payload = {'ok': True, 'service': 'somu-movie-box', 'release': '2026-12-31.1',
+                           'streamRelay': relay}
                 try:
                     import bot as _bot
                     st = _bot.get_status()
@@ -645,8 +656,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.err_json('not found', 404)
         is_static = rel.startswith('/static/') or rel == '/logo.png'
-        cache = 'public, max-age=3600' if is_static else 'no-cache'
-        return self._send_bytes(200, ctype, data, cache=cache)
+        extra = None
+        if (len(data) >= 512 and ext in ('.html', '.css', '.js', '.json', '.svg', '.txt')
+                and self._accepts_gzip()):
+            data = gzip.compress(data, compresslevel=6)
+            extra = {'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'}
+        cache = 'public, max-age=604800' if is_static else 'no-cache'
+        return self._send_bytes(200, ctype, data, extra=extra, cache=cache)
 
 
 def make_server(host, port):

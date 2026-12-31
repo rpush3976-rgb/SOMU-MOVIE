@@ -328,6 +328,26 @@ Webhook mode (optional, for hosts without background workers): send Telegram upd
 | `#/watch/<subjectId>?se=<season>&ep=<episode>&dp=<detailPath>` | Player (movies use `se=0&ep=0`) |
 | `#/bot` | In-built web bot: chat-style search → title card → inline preview + Play |
 
+## Bandwidth split (keeps Render's 5 GB free quota safe)
+
+Render's free Hobby workspace includes only **5 GB/month of outbound bandwidth** (it is traffic,
+not disk storage; deleting files does not reset it). Video is by far the biggest consumer — one
+480p movie is ~0.6 GB and one 720p movie is ~1.6 GB.
+
+- **Video/audio bytes** are sent to `https://somu-moviebox.vercel.app/api/stream` (the existing
+  free Vercel deployment, 100 GB/month). The relay URL is configured by
+  `<meta name="stream-relay" content="...">` in `index.html` and by `STREAM_RELAY_URL` for the bot.
+  When the app itself runs on that Vercel origin it uses same-origin `/api/stream`.
+- **Posters/thumbnails** load directly from the image CDN, with `/api/image` only as an automatic
+  fallback on error, so search/browsing uses almost no server bandwidth.
+- **Search/suggest JSON** is gzip-compressed on the Python server (about 8–10 KB per search) and
+  cached in memory in the browser, so repeating the same search makes no network request.
+- **Static files** are gzip-compressed with a 7-day cache; `index.html` stays `no-cache`.
+- **Web playback** sets `referrerpolicy="no-referrer"` (and `<meta name="referrer"
+  content="no-referrer">`) so the relay accepts the request without requiring a render.com referer.
+- The Vercel Hobby function has a 300-second response limit. The player automatically fetches a
+  fresh play link and resumes at the current position if the relay stream is cut or stalls.
+
 ## Troubleshooting
 
 - **"ServiceNotAvailable" / 440** — the API hosts reject malformed client headers. Ensure

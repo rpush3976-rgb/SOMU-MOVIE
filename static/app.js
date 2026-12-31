@@ -9,6 +9,29 @@
   const TABS = { 1: 'Home', 2: 'Movies', 5: 'TV Shows', 8: 'Anime', 23: 'Kids' };
   const POPULAR_SEARCHES = ['Avatar', 'Breaking Bad', 'Stranger Things', 'Interstellar', 'The Last of Us', 'One Piece', 'Dune', 'Anime'];
   const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // Video CDN links only work with a MovieBox Referer, so the browser cannot
+  // load them directly. Route video bytes through the free Vercel relay
+  // (100 GB/month) instead of the Render workspace (5 GB/month). Search,
+  // posters and metadata stay tiny and posters load directly from the image CDN.
+  const STREAM_RELAY = (() => {
+    try {
+      const meta = document.querySelector('meta[name="stream-relay"]');
+      const raw = meta ? String(meta.getAttribute('content') || '').trim() : '';
+      return /^https?:\/\//i.test(raw) ? raw.replace(/\/+$/, '') : '';
+    } catch (_) { return ''; }
+  })();
+  const RELAY_ORIGIN = (() => {
+    try { return STREAM_RELAY ? new URL(STREAM_RELAY).origin : ''; } catch (_) { return ''; }
+  })();
+  function streamProxyUrl(rawUrl, referer) {
+    let base = '';
+    if (STREAM_RELAY) {
+      try { base = new URL(window.location.origin).origin === RELAY_ORIGIN ? '' : STREAM_RELAY; } catch (_) { base = STREAM_RELAY; }
+    }
+    return base + '/api/stream?url=' + encodeURIComponent(rawUrl || '')
+      + '&ref=' + encodeURIComponent(referer || 'https://moviebox01.com/');
+  }
   const ICON_PLAY = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.2-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2Z" fill="currentColor"/></svg>';
   const P_ICON = (() => {
     const svg = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
@@ -39,6 +62,8 @@
     suggestSeq: 0,
     suggestTimer: null,
     playerCleanup: null,
+    searchCache: new Map(),
+    suggestCache: new Map(),
   };
 
   // ------------------------------------------------------------------ helpers
@@ -56,9 +81,10 @@
     if (!media) return '';
     const url = typeof media === 'string' ? media : (media.url || '');
     if (!url || !/^https?:\/\//i.test(url)) return '';
-    // Load every poster/backdrop through the local same-origin proxy (/api/image)
-    // so thumbnails work even when the phone cannot reach the image CDN directly.
-    return '/api/image?url=' + encodeURIComponent(url);
+    // Load posters/backdrops directly from the image CDN so search/thumbnail
+    // traffic never touches the app server. If a CDN image fails, the error
+    // handler below falls back to the same-origin /api/image proxy once.
+    return url;
   }
 
   function yearOf(value) {
@@ -167,6 +193,29 @@
       throw new Error(data.message || ('API error ' + data.code));
     }
     return data;
+  }
+
+  // Keep recent search/suggestion responses in memory for this page session so
+  // repeated searches do not touch the network (and therefore use 0 server bandwidth).
+  function remember(map, key, value, limit) {
+    if (map.size >= limit) {
+      const first = map.keys().next();
+      if (!first.done) map.delete(first.value);
+    }
+    map.set(key, value);
+    return value;
+  }
+  async function cachedSearch(q, page, perPage) {
+    const key = String(q || '').trim().toLowerCase() + '|' + page + '|' + perPage;
+    if (state.searchCache.has(key)) return state.searchCache.get(key);
+    const json = await api('/api/search', { q, page, perPage });
+    return remember(state.searchCache, key, json, 40);
+  }
+  async function cachedSuggest(q) {
+    const key = String(q || '').trim().toLowerCase();
+    if (state.suggestCache.has(key)) return state.suggestCache.get(key);
+    const json = await api('/api/suggest', { q });
+    return remember(state.suggestCache, key, json, 60);
   }
 
   function updateNavActive(tabId) {
@@ -810,7 +859,7 @@
     }
 
     try {
-      const json = await api('/api/search', { q, page, perPage: 20 });
+      const json = await cachedSearch(q, page, 20);
       if (s.token !== state.search.token || !grid.isConnected) return;
       const data = json.data || {};
       const items = Array.isArray(data.items) ? data.items : [];
@@ -901,7 +950,7 @@
   async function fetchSuggestions(q) {
     const seq = ++state.suggestSeq;
     try {
-      const json = await api('/api/suggest', { q });
+      const json = await cachedSuggest(q);
       if (seq !== state.suggestSeq) return;
       const items = json.data && Array.isArray(json.data.items) ? json.data.items : [];
       const seen = new Set();
@@ -1182,7 +1231,7 @@
     const posterAttr = cover ? ` poster="${esc(cover)}"` : '';
     const playerHtml = hasStreams
       ? `<div class="player-wrap" id="player-wrap">
-          <video id="player" playsinline webkit-playsinline preload="metadata"${posterAttr} aria-label="${esc(title)}"></video>
+          <video id="player" playsinline webkit-playsinline preload="metadata" referrerpolicy="no-referrer"${posterAttr} aria-label="${esc(title)}"></video>
           <div class="player-buffering" aria-hidden="true"><span class="spinner"></span></div>
           <div class="player-ui" id="player-ui">
             <div class="player-top">
@@ -1247,9 +1296,10 @@
     setupReveal();
   }
 
-  async function refreshWatchSources() {
+  async function refreshWatchSources(options = {}) {
     const w = state.watch;
     if (!w) return;
+    const silent = Boolean(options && options.silent);
     const video = document.getElementById('player');
     const resumeAt = video ? (video.currentTime || 0) : 0;
     const wasPlaying = video ? (!video.paused && !video.ended) : false;
@@ -1289,7 +1339,7 @@
         errorShown: false,
       };
       renderWatchData();
-      toast('Playback link refreshed');
+      if (!silent) toast('Playback link refreshed');
     } catch (err) {
       if (seq !== state.watchSeq || !isRoute('watch')) return;
       if (refreshButton) {
@@ -1311,6 +1361,7 @@
       state.playerCleanup = null;
     }
     const wrap = document.getElementById('player-wrap');
+    try { video.referrerPolicy = 'no-referrer'; } catch (_) {}
     const seekEl = document.getElementById('player-seek');
     const currentEl = document.getElementById('player-current');
     const durationEl = document.getElementById('player-duration');
@@ -1331,6 +1382,7 @@
     let shortsFsTried = false;
     let pseudoFullscreen = false;
     let lastFsActive = false;
+    let relayStallTimer = 0;
 
     if (pipBtn && !(document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function')) {
       pipBtn.hidden = true;
@@ -1344,8 +1396,25 @@
     }
 
     function proxyUrl(stream, w) {
-      return '/api/stream?url=' + encodeURIComponent(stream.url)
-        + '&ref=' + encodeURIComponent(w.referer || 'https://moviebox01.com/');
+      return streamProxyUrl(stream.url, w.referer);
+    }
+
+    // Vercel Hobby functions can serve one response for at most 300 seconds.
+    // If the relay stream is cut or stalls, silently fetch a fresh play URL and
+    // resume at the current position instead of stopping the movie.
+    function autoHealRelay() {
+      const w = state.watch;
+      if (!w || !video.isConnected || !RELAY_ORIGIN) return false;
+      const src = video.getAttribute('src') || '';
+      if (src.indexOf(RELAY_ORIGIN + '/api/stream?') !== 0) return false;
+      const now = Date.now();
+      if (w.autoHealAt && now - w.autoHealAt < 15000) return true;
+      w.autoHealCount = (w.autoHealCount || 0) + 1;
+      w.autoHealAt = now;
+      if (w.autoHealCount > 60) return false;
+      try { video.pause(); } catch (_) {}
+      refreshWatchSources({ silent: true });
+      return true;
     }
 
     // ---------------------------------------------------------- fullscreen / orientation
@@ -1836,11 +1905,22 @@
       if (toggleBtn) toggleBtn.setAttribute('aria-label', 'Play');
       if (bigPlayBtn) bigPlayBtn.setAttribute('aria-label', video.ended ? 'Replay' : 'Play');
     });
-    video.addEventListener('waiting', () => { if (wrap) wrap.classList.add('is-buffering'); });
-    video.addEventListener('canplay', () => { if (wrap) wrap.classList.remove('is-buffering'); });
+    video.addEventListener('waiting', () => {
+      if (wrap) wrap.classList.add('is-buffering');
+      clearTimeout(relayStallTimer);
+      relayStallTimer = setTimeout(() => {
+        if (!video.isConnected || video.paused || video.ended || video.readyState >= 3) return;
+        autoHealRelay();
+      }, 15000);
+    });
+    video.addEventListener('canplay', () => {
+      clearTimeout(relayStallTimer);
+      if (wrap) wrap.classList.remove('is-buffering');
+    });
     video.addEventListener('seeking', () => { if (wrap) wrap.classList.add('is-buffering'); });
     video.addEventListener('ended', () => {
       clearTimeout(idleTimer);
+      clearTimeout(relayStallTimer);
       if (wrap) wrap.classList.remove('is-playing', 'is-buffering', 'is-idle');
     });
     video.addEventListener('volumechange', () => {
@@ -1915,6 +1995,7 @@
 
     state.playerCleanup = () => {
       clearTimeout(idleTimer);
+      clearTimeout(relayStallTimer);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
@@ -1933,12 +2014,14 @@
 
     video.addEventListener('error', () => {
       if (!video.isConnected || !video.getAttribute('src')) return;
+      if (autoHealRelay()) return;
       const w = state.watch;
       if (w) w.errorShown = true;
       if (wrap) wrap.classList.remove('is-buffering');
       setPlayerOverlay('Playback failed', 'The video link may have expired or the source is temporarily unavailable. Refresh to get a new link.', { refresh: true });
     });
     video.addEventListener('playing', () => {
+      clearTimeout(relayStallTimer);
       hidePlayerOverlay();
       if (wrap) wrap.classList.remove('is-buffering');
     });
@@ -2108,7 +2191,7 @@
     botAppend('user', esc(q));
     const idx = botAppend('bot', '<span class="bot-typing">🔍 Searching…</span>');
     try {
-      const json = await api('/api/search', { q, page: 1, perPage: 6 });
+      const json = await cachedSearch(q, 1, 6);
       const data = (json && json.data) || {};
       const items = (data.items || data.subjects || [])
         .map((it) => (it && it.subject ? it.subject : it))
@@ -2216,10 +2299,10 @@
         botUpdate(idx, 'Is title ka official preview available nahi hai.');
         return;
       }
-      const src = '/api/stream?url=' + encodeURIComponent(url) + '&ref=' + encodeURIComponent('https://moviebox01.com/');
+      const src = streamProxyUrl(url, 'https://moviebox01.com/');
       botUpdate(idx, `<div class="bot-preview">
         <div class="bot-preview-title">🎬 ${esc(d.title || 'Preview')} — Preview</div>
-        <video class="bot-video" controls playsinline preload="metadata" src="${esc(src)}"></video>
+        <video class="bot-video" controls playsinline preload="metadata" referrerpolicy="no-referrer" src="${esc(src)}"></video>
       </div>`);
     } catch (err) {
       botUpdate(idx, `❌ Preview failed: ${esc(err.message)}`);
@@ -2362,25 +2445,22 @@
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
     const src = target.getAttribute('src') || '';
-    // If the local image proxy fails, retry proxy once, then try original CDN URL,
-    // then give up and reveal the built-in gradient/letter fallback.
-    if (src.indexOf('/api/image?') === 0 && target.dataset.proxyRetried !== '1') {
+    // Posters load directly from the image CDN. If that fails, fall back to the
+    // server's /api/image proxy once; if the proxy fails, retry it once, then
+    // reveal the built-in gradient/letter fallback.
+    if (src.indexOf('/api/image?') !== 0) {
+      if (target.dataset.proxyFallback !== '1' && /^https?:\/\//i.test(src)) {
+        target.dataset.proxyFallback = '1';
+        target.classList.remove('img-failed');
+        target.src = '/api/image?url=' + encodeURIComponent(src);
+        return;
+      }
+    } else if (target.dataset.proxyRetried !== '1') {
       target.dataset.proxyRetried = '1';
       target.classList.remove('img-failed');
       const retry = src + (src.indexOf('?') === -1 ? '?' : '&') + '_r=1';
       setTimeout(() => { target.src = retry; }, 250);
       return;
-    }
-    if (src.indexOf('/api/image?') === 0 && target.dataset.fallbackTried !== '1') {
-      try {
-        const raw = new URLSearchParams(src.slice(src.indexOf('?') + 1)).get('url');
-        if (raw && /^https?:\/\//i.test(raw)) {
-          target.dataset.fallbackTried = '1';
-          target.classList.remove('img-failed');
-          target.src = raw;
-          return;
-        }
-      } catch (_) {}
     }
     target.classList.add('img-failed');
   }, true);

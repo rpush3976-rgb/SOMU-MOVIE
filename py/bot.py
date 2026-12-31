@@ -32,6 +32,7 @@ from mbox import (  # noqa: E402
 )
 
 MAX_PREVIEW_BYTES = 45 * 1024 * 1024
+DEFAULT_STREAM_RELAY = 'https://somu-moviebox.vercel.app'
 TAB_NAMES = {1: 'Home', 2: 'Movies', 5: 'TV Shows', 8: 'Anime', 23: 'Kids'}
 MEDIA_HOST_SUFFIXES = ('.aoneroom.com', '.hakunaymatata.com', '.inmoviebox.com')
 LOCAL = (os.environ.get('LOCAL_API') or 'http://127.0.0.1:8090').rstrip('/')
@@ -137,6 +138,23 @@ def public_base():
         except Exception:
             pass
     return best[1] if best else LOCAL
+
+
+def stream_relay_base():
+    """Video bytes relay (default: free Vercel deployment, 100 GB/month) so
+    downloads/previews do not consume the Render workspace's 5 GB bandwidth."""
+    relay = (os.environ.get('STREAM_RELAY_URL') or DEFAULT_STREAM_RELAY).strip()
+    if relay.lower() in ('0', 'off', 'none', 'false'):
+        return public_base()
+    return relay.rstrip('/') or public_base()
+
+
+def relay_stream_url(url, referer):
+    return '%s/api/stream?url=%s&ref=%s' % (
+        stream_relay_base(),
+        urllib.parse.quote(str(url or ''), safe=''),
+        urllib.parse.quote(str(referer or (DETAIL_SITE + '/')), safe=''),
+    )
 
 
 def client():
@@ -660,6 +678,20 @@ def on_preview(chat_id, subject_id):
     if not _media_allowed(url):
         _send(chat_id, 'Preview URL allowed host nahi hai.')
         return
+    caption = ('▶️ ' + esc_html(d.get('title') or ''))[:1024]
+    # Prefer letting Telegram fetch the preview through the relay: Render then
+    # sends only a tiny API request instead of uploading the whole video.
+    try:
+        tg_call('sendVideo', {
+            'chat_id': chat_id,
+            'video': relay_stream_url(url, DETAIL_SITE + '/'),
+            'caption': caption,
+            'parse_mode': 'HTML',
+            'supports_streaming': True,
+        })
+        return
+    except Exception:
+        pass
     try:
         r = request_buffer(url, method='GET', headers={
             'User-Agent': UA,
@@ -674,7 +706,7 @@ def on_preview(chat_id, subject_id):
             raise MboxError('preview too large for Telegram')
         tg_upload('sendVideo', {
             'chat_id': chat_id,
-            'caption': ('▶️ ' + esc_html(d.get('title') or ''))[:1024],
+            'caption': caption,
             'parse_mode': 'HTML',
             'supports_streaming': 'true',
         }, 'video', buf, 'preview.mp4', 'video/mp4')
@@ -697,7 +729,6 @@ def on_download(chat_id, subject_id):
         if not streams:
             _send(chat_id, '❌ Is episode ke liye koi stream nahi mila.')
             return
-        base = public_base()
         rows = []
         for s in streams:
             res = str(s.get('resolutions') or '').split(',')[0].strip()
@@ -706,9 +737,7 @@ def on_download(chat_id, subject_id):
                 s.get('codecName') or s.get('format') or '',
                 (' · ' + fmt_size(s.get('size'))) if s.get('size') else '',
             )).strip()
-            url = '%s/api/stream?url=%s&ref=%s' % (
-                base, urllib.parse.quote(str(s.get('url') or ''), safe=''),
-                urllib.parse.quote(referer, safe=''))
+            url = relay_stream_url(s.get('url'), referer)
             rows.append([{'text': ('📥 ' + label)[:60], 'url': url}])
         rows.append([{'text': '🏠 Menu', 'callback_data': 'm:menu'}])
         title = str(d.get('title') or 'Title') + ((' · S%s E%s' % (se, ep)) if (is_series and usable) else '')
