@@ -57,6 +57,19 @@ this repo's `Dockerfile` and runs the web app + Telegram bot in one service.
 - Step-by-step dashboard and CLI instructions: [`NORTHFLANK_DEPLOY.md`](NORTHFLANK_DEPLOY.md).
 - Ready CLI service definition: [`northflank-service.json`](northflank-service.json).
 
+### Option E — Altare (free, no card, always-on, Asia regions)
+
+Altare's **Always Free** plan gives 1 always-on app (4 GiB RAM, 125% CPU, 15 GiB disk), needs **no
+payment method**, and offers free Asia regions (Singapore / Bangkok / Jakarta depending on
+availability). It deploys Python straight from GitHub and gives an HTTPS `*.go.altare.global` URL.
+
+- Free-plan signup requires **phone verification in the Altare mobile app** (and usually a linked
+  Discord account); Altare is a young platform, so keep Render as fallback.
+- Runtime **Python 3.12** (autodetection may pick Node because of `package.json`), start command
+  `python py/app.py`, variables `TELEGRAM_BOT_TOKEN`, `PUBLIC_URL`, `STREAM_RELAY_URL`; health path
+  `/api/health`.
+- Step-by-step guide: [`ALTARE_DEPLOY.md`](ALTARE_DEPLOY.md).
+
 ### Option A — Render (free, Python, Singapore) — recommended for the bot
 
 `render.yaml` is a ready Blueprint that runs the web app **and** the Telegram bot in one Python
@@ -97,7 +110,7 @@ Environment variables (Python / Docker):
 | --- | --- |
 | `PORT` / `HOST` | Listen port / bind address (`0.0.0.0` automatically when `PORT` is set) |
 | `TELEGRAM_BOT_TOKEN` | Enables the Telegram bot. Also read from `telegram-token.txt` or `/tmp/opencode/tg_token.txt` |
-| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel; **set manually on Northflank / VPS**) |
+| `PUBLIC_URL` | Public origin for Web App + stream buttons (auto-detected on Render/Vercel/tunnel; **set manually on Northflank / Altare / VPS**) |
 | `STREAM_RELAY_URL` | Video relay base URL (default `https://somu-moviebox.vercel.app`; set `off` to use this host's own `/api/stream`) |
 | `RENDER_EXTERNAL_URL` | Set by Render; enables the 10-minute self keep-alive ping |
 | `TELEGRAM_WEBHOOK=1` | Do not start long polling; use `POST /api/telegram` as webhook instead |
