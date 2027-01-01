@@ -121,7 +121,7 @@ installed).
 URL=https://http--somu-movie-box--somu-movie-box--xxxxxxxx.code.run
 
 curl -sS "$URL/api/health"
-# Expect: ok:true, release:"2027-01-01.5", streamRelay:"https://somu-moviebox.vercel.app",
+# Expect: ok:true, release:"2027-01-01.6", streamRelay:"https://somu-moviebox.vercel.app",
 #         bot.configured:true, bot.running:true, bot.username:"somumovieboxbot"
 
 curl -sS --compressed "$URL/api/search?q=avatar&page=1&perPage=5" | head -c 300
